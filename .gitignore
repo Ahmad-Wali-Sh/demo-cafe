@@ -6,3 +6,4 @@
 generated/data/
 node_modules/
 generated/web/dist/
+__pycache__/
