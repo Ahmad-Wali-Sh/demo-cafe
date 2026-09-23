@@ -7,6 +7,13 @@
 # item off for the day, regulars run a tab, staff work shifts, and the
 # books are posted when money actually changes hands.
 #
+# The money of the day: every payment lands in a cash box (the drawer,
+# card and mobile, the safe), and the box's book says what came in and
+# went out. A regular can put an order on their account and pay it off
+# later; what they owe is their ledger. Suppliers are owed for what is
+# received and paid from a box. At closing the drawer is counted, and the
+# count against what the book expects is the day's over/short.
+#
 # Built from appgen's examples/cafe, as a demo: PostgreSQL, features.demo
 # (the shared login cannot be changed), no licence. The transactions -
 # sales, purchases, expenses, reservations, shifts, repairs - are made by
@@ -38,14 +45,15 @@ ui:
   style: soft
   density: comfortable
   groups:
-    - { label: Front of house, icon: cash-register, links: [dashboard], tables: [orders, dining_tables, reservations] }
+    - { label: Front of house, icon: cash-register, links: [dashboard, "pay:orders"], tables: [orders, dining_tables, reservations] }
+    - { label: Money,          icon: wallet,        tables: [cash_counts, customer_payments, supplier_payments, expenses, cash_transfers, cash_boxes, cash_book] }
     - { label: Menu,           icon: coffee,        tables: [products, categories] }
-    - { label: People,         icon: users,         tables: [customers, shifts] }
-    - { label: Purchasing,     icon: truck,         tables: [purchase_orders, suppliers] }
-    - { label: Back office,    icon: briefcase,     tables: [expenses, maintenance, order_items, purchase_lines], links: [reports, accounting, audit, settings] }
+    - { label: People,         icon: users,         tables: [customers, customer_ledger, shifts] }
+    - { label: Purchasing,     icon: truck,         tables: [purchase_orders, suppliers, supplier_ledger] }
+    - { label: Back office,    icon: briefcase,     tables: [maintenance, order_items, purchase_lines], links: [reports, accounting, audit, settings] }
 
 i18n:
-  default: en
+  default: fa
   languages: [en, fa]
   rtl: [fa]
   # Solar Hijri with the Afghan month names (Hamal, Sawr ... Sunbula),
@@ -117,6 +125,170 @@ i18n:
 
     expenses.amount:  { fa: مبلغ }
     expenses.date:    { fa: تاریخ }
+    expenses.description: { fa: شرح }
+    expenses.category:    { fa: دسته }
+    expenses.cash_box:    { en: Paid from, fa: پرداخت از }
+    expenses.supplier:    { fa: تأمین‌کننده }
+    expenses.receipt:     { fa: رسید }
+    expenses.category.rent:      { fa: کرایه }
+    expenses.category.utilities: { fa: آب و برق }
+    expenses.category.supplies:  { fa: لوازم }
+    expenses.category.wages:     { fa: معاش }
+    expenses.category.other:     { fa: دیگر }
+
+    nav.Money: { en: Money, fa: پول }
+    detail.Contact: { fa: تماس }
+    detail.Account: { fa: حساب }
+
+    cash_boxes:        { en: Cash boxes,          fa: صندوق‌ها }
+    cash_book:         { en: Cash book,           fa: دفتر صندوق }
+    cash_counts:       { en: Drawer counts,       fa: شمارش صندوق }
+    cash_transfers:    { en: Transfers,           fa: انتقال پول }
+    customer_ledger:   { en: Customer accounts,   fa: حساب مشتریان }
+    customer_payments: { en: Customer payments,   fa: دریافت از مشتری }
+    supplier_ledger:   { en: Supplier accounts,   fa: حساب تأمین‌کنندگان }
+    supplier_payments: { en: Supplier payments,   fa: پرداخت به تأمین‌کننده }
+    record.cash_boxes:        { en: Cash box,         fa: صندوق }
+    record.cash_counts:       { en: Drawer count,     fa: شمارش صندوق }
+    record.cash_transfers:    { en: Transfer,         fa: انتقال پول }
+    record.customer_payments: { en: Customer payment, fa: دریافت از مشتری }
+    record.supplier_payments: { en: Supplier payment, fa: پرداخت به تأمین‌کننده }
+    record.customers:         { fa: مشتری }
+    record.orders:            { fa: سفارش }
+    record.purchase_orders:   { en: Purchase order, fa: سفارش خرید }
+    record.suppliers:         { fa: تأمین‌کننده }
+    record.expenses:          { fa: هزینه }
+    record.products:          { en: Menu item, fa: قلم منو }
+
+    orders.cash_box:                   { en: Cash box, fa: صندوق }
+    orders.payment_method.on_account:  { en: On account, fa: نسیه }
+    view.orders.On account:            { fa: نسیه }
+
+    customers.balance:         { en: Owes, fa: باقی‌مانده }
+    customers.opening_balance: { en: Old tab, fa: بدهی قبلی }
+    customers.credit_limit:    { en: Credit limit, fa: سقف نسیه }
+    customers.over_limit:      { en: Over the limit, fa: بیش از سقف }
+    customers.owes:            { en: Owes money, fa: بدهکار }
+    customers.loyalty_points:  { fa: امتیاز }
+    customers.email:           { fa: ایمیل }
+    customers.address:         { fa: آدرس }
+    customers.ledger_entries:  { en: Account, fa: حساب }
+    customers.customer_payments: { en: Payments, fa: پرداخت‌ها }
+    view.customers.Owes money: { fa: بدهکاران }
+
+    suppliers.balance:         { en: We owe, fa: طلب او }
+    suppliers.ledger_entries:  { en: Account, fa: حساب }
+    suppliers.supplier_payments: { en: Payments, fa: پرداخت‌ها }
+
+    cash_boxes.name:            { fa: نام }
+    cash_boxes.kind:            { fa: نوع }
+    cash_boxes.kind.cash:        { en: Cash drawer, fa: دخل نقدی }
+    cash_boxes.kind.card_mobile: { en: Card and mobile, fa: کارت و موبایل }
+    cash_boxes.kind.safe:        { en: Safe, fa: گاوصندوق }
+    cash_boxes.account_code:    { en: Account, fa: حساب }
+    cash_boxes.opening_balance: { en: Opening amount, fa: موجودی اول }
+    cash_boxes.balance:         { en: In the box, fa: موجودی }
+    cash_boxes.is_default:      { en: Default, fa: پیش‌فرض }
+    cash_boxes.active:          { fa: فعال }
+
+    cash_book.entry_date:  { en: Date, fa: تاریخ }
+    cash_book.cash_box:    { en: Box, fa: صندوق }
+    cash_book.doc_type:    { en: Type, fa: نوع }
+    cash_book.doc_no:      { en: Document, fa: سند }
+    cash_book.description: { fa: شرح }
+    cash_book.amount_in:   { en: In, fa: ورودی }
+    cash_book.amount_out:  { en: Out, fa: خروجی }
+    cash_book.net_amount:  { en: Net, fa: خالص }
+    cash_book.doc_type.sale:             { fa: فروش }
+    cash_book.doc_type.refund:           { fa: پس دادن }
+    cash_book.doc_type.customer_payment: { en: Customer payment, fa: دریافت از مشتری }
+    cash_book.doc_type.supplier_payment: { en: Supplier payment, fa: پرداخت به تأمین‌کننده }
+    cash_book.doc_type.expense:          { fa: هزینه }
+    cash_book.doc_type.transfer_in:      { en: Transfer in, fa: انتقال ورودی }
+    cash_book.doc_type.transfer_out:     { en: Transfer out, fa: انتقال خروجی }
+    cash_book.doc_type.count_difference: { en: Count difference, fa: تفاوت شمارش }
+    cash_book.doc_type.reversal:         { fa: برگشت }
+
+    cash_counts.count_no:   { en: Count, fa: شماره }
+    cash_counts.count_date: { en: Date, fa: تاریخ }
+    cash_counts.cash_box:   { en: Box, fa: صندوق }
+    cash_counts.expected:   { en: Book says, fa: طبق دفتر }
+    cash_counts.counted:    { fa: شمرده شده }
+    cash_counts.difference: { en: Over / short, fa: اضافه / کم }
+    cash_counts.counted_by: { fa: شمارنده }
+    cash_counts.note:       { fa: یادداشت }
+
+    cash_transfers.transfer_no:   { en: Transfer, fa: شماره }
+    cash_transfers.transfer_date: { en: Date, fa: تاریخ }
+    cash_transfers.from_box:      { en: From, fa: از صندوق }
+    cash_transfers.to_box:        { en: To, fa: به صندوق }
+    cash_transfers.amount:        { fa: مبلغ }
+    cash_transfers.note:          { fa: یادداشت }
+
+    customer_ledger.entry_date: { en: Date, fa: تاریخ }
+    customer_ledger.customer:   { fa: مشتری }
+    customer_ledger.doc_type:   { en: Type, fa: نوع }
+    customer_ledger.doc_no:     { en: Document, fa: سند }
+    customer_ledger.memo:       { fa: شرح }
+    customer_ledger.debit:      { en: Owed, fa: بدهکار }
+    customer_ledger.credit:     { en: Paid, fa: بستانکار }
+    customer_ledger.net_amount: { en: Net, fa: خالص }
+    customer_ledger.doc_type.opening:          { en: Old tab, fa: بدهی قبلی }
+    customer_ledger.doc_type.sale:             { en: On account, fa: نسیه }
+    customer_ledger.doc_type.payment:          { fa: پرداخت }
+    customer_ledger.doc_type.refund:           { fa: پس دادن }
+    customer_ledger.doc_type.payment_reversal: { en: Payment reversed, fa: برگشت پرداخت }
+    customer_ledger.doc_type.adjustment:       { fa: اصلاح }
+
+    customer_payments.payment_no:   { en: Receipt, fa: شماره رسید }
+    customer_payments.payment_date: { en: Date, fa: تاریخ }
+    customer_payments.customer:     { fa: مشتری }
+    customer_payments.amount:       { fa: مبلغ }
+    customer_payments.cash_box:     { en: Into, fa: به صندوق }
+    customer_payments.note:         { fa: یادداشت }
+
+    supplier_ledger.entry_date: { en: Date, fa: تاریخ }
+    supplier_ledger.supplier:   { fa: تأمین‌کننده }
+    supplier_ledger.doc_type:   { en: Type, fa: نوع }
+    supplier_ledger.doc_no:     { en: Document, fa: سند }
+    supplier_ledger.memo:       { fa: شرح }
+    supplier_ledger.debit:      { en: Paid, fa: پرداخت شده }
+    supplier_ledger.credit:     { en: Received, fa: دریافت شده }
+    supplier_ledger.net_amount: { en: Net, fa: خالص }
+    supplier_ledger.doc_type.purchase:          { fa: خرید }
+    supplier_ledger.doc_type.purchase_reversal: { en: Purchase reversed, fa: برگشت خرید }
+    supplier_ledger.doc_type.payment:           { fa: پرداخت }
+    supplier_ledger.doc_type.payment_reversal:  { en: Payment reversed, fa: برگشت پرداخت }
+    supplier_ledger.doc_type.adjustment:        { fa: اصلاح }
+
+    supplier_payments.payment_no:   { en: Payment, fa: شماره }
+    supplier_payments.payment_date: { en: Date, fa: تاریخ }
+    supplier_payments.supplier:     { fa: تأمین‌کننده }
+    supplier_payments.amount:       { fa: مبلغ }
+    supplier_payments.cash_box:     { en: From, fa: از صندوق }
+    supplier_payments.note:         { fa: یادداشت }
+
+    report.customer_balances: { fa: بدهی مشتریان }
+    report.top_customers:     { fa: بهترین مشتریان }
+    report.customer_visits:   { fa: مراجعه مشتریان }
+    report.daily_register:    { fa: دفتر روزانه صندوق }
+    report.cash_by_box:       { fa: پول به تفکیک صندوق }
+    report.sales_by_payment:  { fa: فروش به تفکیک روش پرداخت }
+    report.over_short:        { fa: اضافه و کم صندوق }
+    report.supplier_balances: { fa: طلب تأمین‌کنندگان }
+    report.daily_sales:          { fa: فروش روزانه }
+    report.top_products:         { fa: پرفروش‌ترین‌ها }
+    report.sales_by_service:     { fa: در سالن و بیرون‌بر }
+    report.orders_by_status:     { fa: سفارش‌ها به تفکیک وضعیت }
+    report.expenses_by_category: { fa: هزینه‌ها به تفکیک دسته }
+    report.monthly_expenses:     { fa: هزینه‌های ماهانه }
+    report.purchases_by_product: { fa: اجناس خریداری شده }
+    card.Revenue Today:       { fa: فروش امروز }
+    card.Items Sold:          { fa: اقلام فروخته شده }
+    card.Orders (all states): { fa: همه سفارش‌ها }
+    card.Customers Owe:       { fa: طلب از مشتریان }
+    card.Owed to Suppliers:   { fa: بدهی به تأمین‌کنندگان }
+    card.Total Expenses:      { fa: مجموع هزینه‌ها }
 
 settings:
   public: [app_name, logo]
@@ -147,9 +319,10 @@ roles:
   admin:
     tables: "*"
 
-  # Runs the floor: everything operational, but not the books and not
-  # other people's accounts.
+  # Runs the floor and the money: everything operational, but not the
+  # books and not other people's accounts.
   manager:
+    areas: { accounting: false }
     tables:
       orders:          { create: true, read: true, update: true, delete: true }
       order_items:     { create: true, read: true, update: true, delete: true }
@@ -163,13 +336,24 @@ roles:
       purchase_lines:  { create: true, read: true, update: true, delete: true }
       reservations:    { create: true, read: true, update: true, delete: true }
       maintenance:     { create: true, read: true, update: true, delete: false }
-      expenses:        { create: true, read: true, update: true, delete: false }
+      expenses:        { create: true, read: true, update: true, delete: true }
+      cash_boxes:        { create: true, read: true, update: true, delete: false }
+      cash_book:         { read: true }
+      cash_counts:       { create: true, read: true, update: false, delete: false }
+      cash_transfers:    { create: true, read: true, update: true, delete: true }
+      customer_ledger:   { read: true }
+      customer_payments: { create: true, read: true, update: true, delete: true }
+      supplier_ledger:   { read: true }
+      supplier_payments: { create: true, read: true, update: true, delete: true }
       users:           { read: own, update: own }
       settings:        { read: true, update: true }
 
-  # Takes the money: can sell at the counter, and take payment on any
-  # open order (the "Take payment" move names this role).
+  # Takes the money: sells at the counter, takes payment on any open
+  # order (the "Take payment" move names this role), takes customers'
+  # payments, pays small expenses from the drawer and counts it at
+  # closing. Sees the day's money; not the books or the audit log.
   cashier:
+    areas: { accounting: false, audit: false }
     tables:
       orders:        { create: true, read: true, update: true, delete: false }
       order_items:   { create: true, read: true, update: true, delete: true }
@@ -180,12 +364,21 @@ roles:
       shifts:        { read: true }
       reservations:  { create: true, read: true, update: true, delete: false }
       maintenance:   { create: true, read: true, update: true, delete: false }
+      expenses:          { create: true, read: true }
+      cash_boxes:        { read: true }
+      cash_book:         { read: true }
+      cash_counts:       { create: true, read: true }
+      cash_transfers:    { create: true, read: true }
+      customer_ledger:   { read: true }
+      customer_payments: { create: true, read: true }
       users:         { read: own, update: own }
       settings:      { read: true }
 
   # Takes orders at the tables and sends them. Can add to an open order;
-  # cannot take payment, refund or cancel.
+  # cannot take payment, refund or cancel - and sees no money figures,
+  # reports, books or audit log.
   waiter:
+    areas: { reports: false, accounting: false, audit: false, money: false }
     tables:
       orders:        { create: true, read: true, update: true, delete: false }
       order_items:   { create: true, read: true, update: true, delete: true }
@@ -203,7 +396,9 @@ accounting:
   currency: AFN
   accounts:
     "1000": { name: Cash,               type: asset }
+    "1010": { name: Safe,               type: asset }
     "1100": { name: Card and mobile,    type: asset }
+    "1300": { name: Customer accounts,  type: asset }
     "1200": { name: Inventory,          type: asset }
     "2000": { name: Accounts Payable,   type: liability }
     "3000": { name: Owner Equity,       type: equity }
@@ -213,6 +408,7 @@ accounting:
     "5200": { name: Utilities,          type: expense, parent: "5000" }
     "5300": { name: Wages,              type: expense, parent: "5000" }
     "5400": { name: Supplies,           type: expense, parent: "5000" }
+    "5500": { name: Cash over and short, type: expense, parent: "5000" }
 
 audit:
   tables: "*"
@@ -225,6 +421,7 @@ reports:
   daily_sales:
     title: Daily Sales
     icon: chart-line
+    money: true
     table: order_items
     filter: "order.status == 'paid'"
     group_by: { field: order.created_at, bucket: day, label: Day }
@@ -236,6 +433,7 @@ reports:
   top_products:
     title: Best Sellers
     icon: chart-bar
+    money: true
     table: order_items
     filter: "order.status == 'paid'"
     group_by: { field: product.name, label: Item }
@@ -249,6 +447,7 @@ reports:
   sales_by_service:
     title: Dine-in and Takeaway
     icon: chart-pie
+    money: true
     table: order_items
     filter: "order.status == 'paid'"
     group_by: { field: order.service, label: Service }
@@ -269,6 +468,7 @@ reports:
   expenses_by_category:
     title: Expenses by Category
     icon: chart-pie
+    money: true
     table: expenses
     group_by: { field: category, label: Category }
     metrics:
@@ -279,6 +479,7 @@ reports:
   monthly_expenses:
     title: Monthly Expenses
     icon: chart-area
+    money: true
     table: expenses
     group_by: { field: date, bucket: month, label: Month }
     metrics:
@@ -288,6 +489,7 @@ reports:
   purchases_by_product:
     title: Stock Bought
     icon: truck
+    money: true
     table: purchase_lines
     group_by: { field: product.name, label: Item }
     metrics:
@@ -295,15 +497,120 @@ reports:
       - { label: Units, expr: "sum(quantity)" }
     chart: { type: bar, x: bucket, y: [Cost] }
 
+  # ---- customers
+  customer_balances:
+    title: What Customers Owe
+    icon: user-star
+    money: true
+    table: customer_ledger
+    group_by: { field: customer.name, label: Customer }
+    metrics:
+      - { label: Owed,       expr: "sum(net_amount)" }
+      - { label: On account, expr: "sum(debit)" }
+      - { label: Paid,       expr: "sum(credit)" }
+    chart: { type: bar, x: bucket, y: [Owed] }
+    sort: Owed
+    dir: desc
+
+  top_customers:
+    title: Best Customers
+    icon: users
+    money: true
+    table: order_items
+    filter: "order.status == 'paid' && order.customer_id != null"
+    group_by: { field: order.customer.name, label: Customer }
+    metrics:
+      - { label: Spent, expr: "sum(quantity * price)" }
+      - { label: Items, expr: "sum(quantity)" }
+    chart: { type: bar, x: bucket, y: [Spent] }
+    sort: Spent
+    dir: desc
+    limit: 10
+
+  customer_visits:
+    title: Customer Visits
+    icon: calendar-due
+    table: orders
+    filter: "status == 'paid' && customer_id != null"
+    group_by: { field: customer.name, label: Customer }
+    metrics:
+      - { label: Visits, expr: "count()" }
+    chart: { type: bar, x: bucket, y: [Visits] }
+    sort: Visits
+    dir: desc
+    limit: 10
+
+  # ---- money
+  daily_register:
+    title: Daily Cash Register
+    icon: book
+    money: true
+    table: cash_book
+    group_by: { field: entry_date, bucket: day, label: Day }
+    metrics:
+      - { label: In,  expr: "sum(amount_in)" }
+      - { label: Out, expr: "sum(amount_out)" }
+      - { label: Net, expr: "sum(net_amount)" }
+    chart: { type: bar, x: bucket, y: [In, Out] }
+
+  cash_by_box:
+    title: Money by Box
+    icon: wallet
+    money: true
+    table: cash_book
+    group_by: { field: cash_box.name, label: Box }
+    metrics:
+      - { label: In,  expr: "sum(amount_in)" }
+      - { label: Out, expr: "sum(amount_out)" }
+      - { label: Net, expr: "sum(net_amount)" }
+    chart: { type: bar, x: bucket, y: [Net] }
+
+  sales_by_payment:
+    title: Sales by Payment Method
+    icon: credit-card
+    money: true
+    table: order_items
+    filter: "order.status == 'paid'"
+    group_by: { field: order.payment_method, label: Paid by }
+    metrics:
+      - { label: Revenue, expr: "sum(quantity * price)" }
+    chart: { type: donut, x: bucket, y: [Revenue] }
+
+  over_short:
+    title: Drawer Over and Short
+    icon: calculator
+    money: true
+    table: cash_counts
+    group_by: { field: count_date, bucket: day, label: Day }
+    metrics:
+      - { label: Difference, expr: "sum(difference)" }
+      - { label: Counts,     expr: "count()" }
+    chart: { type: bar, x: bucket, y: [Difference] }
+
+  supplier_balances:
+    title: What the Cafe Owes Suppliers
+    icon: truck
+    money: true
+    table: supplier_ledger
+    group_by: { field: supplier.name, label: Supplier }
+    metrics:
+      - { label: Owed,     expr: "sum(net_amount)" }
+      - { label: Received, expr: "sum(credit)" }
+      - { label: Paid,     expr: "sum(debit)" }
+    chart: { type: bar, x: bucket, y: [Owed] }
+    sort: Owed
+    dir: desc
+
 dashboard:
   title: Today at the Cafe
   cards:
-    - { label: Revenue Today,  report: daily_sales,          metric: Revenue, agg: last, icon: cash,          color: teal }
-    - { label: Items Sold,     report: daily_sales,          metric: Items,   agg: sum,  icon: shopping-cart, color: blue }
-    - { label: Orders (all states), report: orders_by_status, metric: Orders, agg: sum, icon: clipboard-list, color: grape }
-    - { label: Total Expenses, report: expenses_by_category, metric: Total,   agg: sum,  icon: receipt,       color: orange }
-    - { label: Stock Bought,   report: purchases_by_product, metric: Units,   agg: sum,  icon: truck,         color: violet }
-  charts: [daily_sales, top_products, sales_by_service, expenses_by_category]
+    - { label: Revenue Today,       report: daily_sales,       metric: Revenue, agg: last, icon: cash,          color: teal }
+    - { label: Items Sold,          report: daily_sales,       metric: Items,   agg: sum,  icon: shopping-cart, color: blue }
+    - { label: Orders (all states), report: orders_by_status,  metric: Orders,  agg: sum,  icon: clipboard-list, color: grape }
+    - { label: Customers Owe,       report: customer_balances, metric: Owed,    agg: sum,  icon: user-star,   color: pink }
+    - { label: Owed to Suppliers,   report: supplier_balances, metric: Owed,    agg: sum,  icon: truck,         color: violet }
+    - { label: Total Expenses,      report: expenses_by_category, metric: Total, agg: sum, icon: receipt,       color: orange }
+  charts: [daily_sales, top_products, daily_register, sales_by_payment]
 
 tables:
   # ---------------------------------------------------------------
@@ -327,13 +634,27 @@ tables:
       search: [name]
       sort: name
 
+  # What the cafe owes each supplier: credited by what is received,
+  # debited by what is paid.
   suppliers:
+    page: detail
+    detail:
+      hero: [name, phone, balance]
+      groups:
+        - { label: Contact, fields: [contact, email, notes] }
+      related: [purchase_orders, supplier_payments, ledger_entries]
     columns:
       name:    { type: string, required: true, unique: true }
       contact: { type: string }
       phone:   { type: string }
       email:   { type: string }
       notes:   { type: text }
+    relations:
+      purchase_orders:   { type: has_many, table: purchase_orders, foreign_key: supplier_id }
+      supplier_payments: { type: has_many, table: supplier_payments, foreign_key: supplier_id }
+      ledger_entries:    { type: has_many, table: supplier_ledger, foreign_key: supplier_id }
+    computed:
+      balance: { expr: "coalesce(sum(ledger_entries.net_amount), 0)", type: decimal }
     seed:
       - { name: Kabul Coffee Roasters, contact: Farid,  phone: "0700 100 100" }
       - { name: Green Valley Dairy,    contact: Sima,   phone: "0700 200 200" }
@@ -342,7 +663,8 @@ tables:
       icon: building-store
       color: indigo
       label: name
-      list: [name, contact, phone, email]
+      list: [name, contact, phone, balance]
+      form: [name, contact, phone, email, notes]
       search: [name, contact, phone, email]
       sort: name
 
@@ -448,41 +770,193 @@ tables:
   # People
   # ---------------------------------------------------------------
 
+  # A regular's account: orders put "on account" raise what they owe,
+  # payments bring it down, and the balance is the ledger's sum - never a
+  # number somebody types.
   customers:
     page: detail
     soft_delete: true
     detail:
-      hero: [name, phone]
+      hero: [name, phone, balance]
       groups:
         - { label: Contact, fields: [email, address] }
-        - { label: Account, fields: [credit, loyalty_points, created_at] }
-      related: [orders, reservations]
+        - { label: Account, fields: [balance, opening_balance, credit_limit, over_limit, loyalty_points, created_at] }
+      related: [orders, customer_payments, ledger_entries, reservations]
     columns:
-      name:           { type: string, required: true }
-      phone:          { type: string, unique: true }
-      email:          { type: string }
-      address:        { type: text }
-      # What a regular has put on their tab. Settled at the counter.
-      credit:         { type: decimal, default: 0, min: 0 }
-      loyalty_points: { type: int, default: 0, min: 0 }
+      name:            { type: string, required: true }
+      phone:           { type: string, unique: true }
+      email:           { type: string }
+      address:         { type: text }
+      # What they owed when the cafe started using this - their old tab.
+      opening_balance: { type: decimal, default: 0, min: 0, was: credit }
+      # 0 means no limit.
+      credit_limit:    { type: decimal, default: 0, min: 0 }
+      loyalty_points:  { type: int, default: 0, min: 0 }
     relations:
-      orders:       { type: has_many, table: orders, foreign_key: customer_id }
-      reservations: { type: has_many, table: reservations, foreign_key: customer_id }
+      orders:            { type: has_many, table: orders, foreign_key: customer_id }
+      reservations:      { type: has_many, table: reservations, foreign_key: customer_id }
+      customer_payments: { type: has_many, table: customer_payments, foreign_key: customer_id }
+      ledger_entries:    { type: has_many, table: customer_ledger, foreign_key: customer_id }
+    computed:
+      balance:    { expr: "coalesce(sum(ledger_entries.net_amount), 0)", type: decimal }
+      owes:       { expr: "coalesce(sum(ledger_entries.net_amount), 0) > 0", type: boolean }
+      over_limit: { expr: "credit_limit > 0 && coalesce(sum(ledger_entries.net_amount), 0) > credit_limit", type: boolean }
+    actions:
+      on_create:
+        # An old tab is the first line of their account.
+        - when: "new.opening_balance > 0"
+          do: insert
+          table: customer_ledger
+          set:
+            entry_date: "today()"
+            customer_id: "new.id"
+            doc_type:    "'opening'"
+            memo:        "'Opening tab'"
+            debit:       "new.opening_balance"
+        - when: "new.opening_balance > 0"
+          do: post
+          memo: "concat('Opening tab - ', new.name)"
+          lines:
+            - { account: "1300", debit:  "new.opening_balance" }
+            - { account: "3000", credit: "new.opening_balance" }
     seed:
       - { name: Zainab Rahimi,  phone: "0790 111 111", email: zainab@example.af, loyalty_points: 120 }
-      - { name: Omid Sherzai,   phone: "0790 222 222", credit: 450, loyalty_points: 45 }
+      - { name: Omid Sherzai,   phone: "0790 222 222", opening_balance: 450, credit_limit: 3000, loyalty_points: 45 }
       - { name: Laila Noori,    phone: "0790 333 333" }
-      - { name: Hamid Farahi,   phone: "0790 444 444", credit: 1200, loyalty_points: 210 }
+      - { name: Hamid Farahi,   phone: "0790 444 444", opening_balance: 1200, credit_limit: 5000, loyalty_points: 210 }
       - { name: Maryam Sadat,   phone: "0790 555 555", loyalty_points: 30 }
     ui:
       icon: user
       color: grape
       label: name
-      list: [name, phone, credit, loyalty_points]
+      list: [name, phone, balance, over_limit, loyalty_points]
+      form: [name, phone, email, address, credit_limit, opening_balance]
       search: [name, email, phone]
       sort: name
       filters:
-        - { field: credit, type: range }
+        - { field: balance,    type: range }
+        - { field: owes,       type: boolean }
+        - { field: over_limit, type: boolean }
+      views:
+        - { label: Owes money, filter: { owes: true } }
+
+  # Every change to what a customer owes, written by the order and the
+  # payment that caused it. Read-only by hand.
+  customer_ledger:
+    columns:
+      entry_date: { type: date, required: true, default: today }
+      doc_type:   { type: enum, values: [opening, sale, payment, refund, payment_reversal, adjustment], default: adjustment, required: true }
+      doc_no:     { type: string }
+      memo:       { type: string }
+      debit:      { type: decimal, default: 0 }
+      credit:     { type: decimal, default: 0 }
+    relations:
+      customer: { type: belongs_to, table: customers }
+    computed:
+      net_amount: { expr: "debit - credit", type: decimal }
+    # The seeded customers' old tabs (their opening_balance).
+    seed:
+      - { customer_id: 2, entry_date: "2026-09-01", doc_type: opening, memo: Opening tab, debit: 450 }
+      - { customer_id: 4, entry_date: "2026-09-01", doc_type: opening, memo: Opening tab, debit: 1200 }
+    ui:
+      icon: file-analytics
+      color: grape
+      label: doc_no
+      list: [entry_date, customer, doc_type, doc_no, memo, debit, credit, net_amount]
+      search: [doc_no, memo]
+      sort: entry_date
+      running: { of: net_amount, order: entry_date }
+      filters:
+        - { field: customer,   type: select }
+        - { field: doc_type,   type: select }
+        - { field: entry_date, type: date_range }
+
+  # A customer paying off their account, into a box.
+  customer_payments:
+    columns:
+      payment_no:   { type: sequence, format: "CP-{YYYY}-{####}", reset: yearly }
+      payment_date: { type: date, required: true, default: today }
+      amount:       { type: decimal, required: true, min: 0 }
+      note:         { type: string }
+    relations:
+      customer: { type: belongs_to, table: customers }
+      cash_box: { type: belongs_to, table: cash_boxes }
+    actions:
+      on_create:
+        - guard: "new.amount > 0"
+          error: "A payment has to have an amount"
+        - guard: "new.customer_id != null && new.cash_box_id != null"
+          error: "Who paid, and into which box?"
+        - do: insert
+          table: customer_ledger
+          set:
+            customer_id: "new.customer_id"
+            entry_date:  "new.payment_date"
+            doc_type:    "'payment'"
+            doc_no:      "new.payment_no"
+            memo:        "concat('Paid into ', cash_box.name)"
+            credit:      "new.amount"
+        - do: insert
+          table: cash_book
+          set:
+            cash_box_id: "new.cash_box_id"
+            entry_date:  "new.payment_date"
+            doc_type:    "'customer_payment'"
+            doc_no:      "new.payment_no"
+            description: "concat('From ', customer.name)"
+            amount_in:   "new.amount"
+        - do: post
+          memo: "concat('Payment from ', customer.name, ' ', new.payment_no)"
+          lines:
+            - { account: "cash_box.account_code", debit:  "new.amount" }
+            - { account: "1300",                  credit: "new.amount" }
+      on_update:
+        - guard: "new.amount == old.amount && new.customer_id == old.customer_id && new.cash_box_id == old.cash_box_id"
+          error: "To change the amount, the customer or the box, delete this payment and enter it again"
+      on_delete:
+        - do: insert
+          table: customer_ledger
+          set:
+            entry_date: "today()"
+            customer_id: "old.customer_id"
+            doc_type:    "'payment_reversal'"
+            doc_no:      "old.payment_no"
+            memo:        "'Payment deleted'"
+            debit:       "old.amount"
+        - do: insert
+          table: cash_book
+          set:
+            entry_date: "today()"
+            cash_box_id: "old.cash_box_id"
+            doc_type:    "'reversal'"
+            doc_no:      "old.payment_no"
+            description: "'Customer payment deleted'"
+            amount_out:  "old.amount"
+        - do: post
+          memo: "concat('Reversal of payment ', old.payment_no)"
+          lines:
+            - { account: "1300",                  debit:  "old.amount" }
+            - { account: "cash_box.account_code", credit: "old.amount" }
+    print:
+      receipt:
+        title: "Payment receipt"
+        paper: thermal_80
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [payment_no, payment_date, customer, amount, cash_box] }
+          - { block: notes, field: note }
+    ui:
+      icon: cash-banknote
+      color: green
+      label: payment_no
+      form: [customer, amount, cash_box, payment_date, note]
+      list: [payment_no, payment_date, customer, amount, cash_box, note]
+      search: [payment_no, note]
+      sort: payment_date
+      filters:
+        - { field: customer,     type: select }
+        - { field: cash_box,     type: select }
+        - { field: payment_date, type: date_range }
 
   # The rota on a calendar: who works when.
   shifts:
@@ -540,8 +1014,11 @@ tables:
       # above only - never edited, never deleted, and neither are its lines.
       locked: [paid, refunded, void]
       transitions:
+        # Cash, card and mobile go into a box (the drawer is preselected);
+        # "On account" goes on the customer's tab and needs no box.
         - { from: open, to: paid, label: "Take payment", icon: cash,
-            color: green, roles: [admin, manager, cashier], ask: [payment_method],
+            color: green, roles: [admin, manager, cashier],
+            ask: [payment_method, cash_box], optional: [cash_box],
             guard: "item_count > 0", error: "An order with nothing on it cannot be paid" }
         - { from: open, to: void, label: "Cancel order", icon: circle-x,
             color: red, roles: [admin, manager], confirm: true }
@@ -552,13 +1029,15 @@ tables:
       service:          { type: enum, values: [dine_in, takeaway], default: dine_in, required: true }
       status:           { type: enum, values: [open, paid, refunded, void], default: open, required: true }
       # Empty until it is paid: it is the answer "Take payment" asks for.
-      payment_method:   { type: enum, values: [cash, card, mobile] }
+      payment_method:   { type: enum, values: [cash, card, mobile, on_account] }
       discount_percent: { type: decimal, default: 0, min: 0, max: 100 }
       note:             { type: string }
     relations:
       customer:     { type: belongs_to, table: customers }
       dining_table: { type: belongs_to, table: dining_tables }
       served_by:    { type: belongs_to, table: users }
+      # The box the money went into; empty for an order put on account.
+      cash_box:     { type: belongs_to, table: cash_boxes }
       order_items:  { type: has_many, table: order_items, foreign_key: order_id }
     computed:
       subtotal:   { expr: "sum(order_items.quantity * order_items.price)", type: decimal }
@@ -576,20 +1055,51 @@ tables:
           set:
             status: "'occupied'"
       on_update:
+        # How it was paid decides where the money is: a box, or the
+        # customer's account.
+        - guard: "new.status != 'paid' || old.status == 'paid' || new.payment_method != 'on_account' || new.customer_id != null"
+          error: "Pick the customer first - an order on account goes on somebody's tab"
+        - guard: "new.status != 'paid' || old.status == 'paid' || new.payment_method == 'on_account' || new.cash_box_id != null"
+          error: "Which cash box did the money go into?"
+        - guard: "new.status != 'paid' || old.status == 'paid' || new.payment_method != 'on_account' || customer.credit_limit == 0 || customer.balance + old.total <= customer.credit_limit"
+          error: "That would take this customer over their credit limit"
+
         # Money in, sale recognised - when it is paid, not when it is
-        # ordered. Cash to the drawer, card and mobile to clearing.
-        - when: "new.status == 'paid' && old.status != 'paid' && new.payment_method == 'cash'"
+        # ordered.
+        - when: "new.status == 'paid' && old.status != 'paid' && new.payment_method != 'on_account'"
+          do: insert
+          table: cash_book
+          set:
+            entry_date: "today()"
+            cash_box_id: "new.cash_box_id"
+            doc_type:    "'sale'"
+            doc_no:      "new.receipt_no"
+            description: "concat('Sale ', new.receipt_no)"
+            amount_in:   "new.total"
+        - when: "new.status == 'paid' && old.status != 'paid' && new.payment_method != 'on_account'"
           do: post
           memo: "concat('Sale ', new.receipt_no)"
           lines:
-            - { account: "1000", debit:  "new.total" }
-            - { account: "4000", credit: "new.total" }
-        - when: "new.status == 'paid' && old.status != 'paid' && new.payment_method != 'cash'"
+            - { account: "cash_box.account_code", debit:  "new.total" }
+            - { account: "4000",                  credit: "new.total" }
+        # On account: sold now, paid later - the customer owes it.
+        - when: "new.status == 'paid' && old.status != 'paid' && new.payment_method == 'on_account'"
+          do: insert
+          table: customer_ledger
+          set:
+            entry_date: "today()"
+            customer_id: "new.customer_id"
+            doc_type:    "'sale'"
+            doc_no:      "new.receipt_no"
+            memo:        "concat('Order ', new.receipt_no)"
+            debit:       "new.total"
+        - when: "new.status == 'paid' && old.status != 'paid' && new.payment_method == 'on_account'"
           do: post
-          memo: "concat('Sale ', new.receipt_no)"
+          memo: "concat('Sale on account ', new.receipt_no)"
           lines:
-            - { account: "1100", debit:  "new.total" }
+            - { account: "1300", debit:  "new.total" }
             - { account: "4000", credit: "new.total" }
+
         # Paid: the table is free for the next guests.
         - when: "new.status == 'paid' && old.status != 'paid' && new.service == 'dine_in'"
           do: update
@@ -603,20 +1113,42 @@ tables:
           where: "id == new.dining_table_id"
           set:
             status: "'free'"
-        # A refund is the sale reversed, as a new entry: the journal is
-        # append-only.
-        - when: "new.status == 'refunded' && old.status == 'paid' && old.payment_method == 'cash'"
+
+        # A refund is the sale reversed, as new entries: the books are
+        # append-only. The money leaves the box it came into, or comes
+        # off the customer's account.
+        - when: "new.status == 'refunded' && old.status == 'paid' && old.payment_method != 'on_account'"
+          do: insert
+          table: cash_book
+          set:
+            entry_date: "today()"
+            cash_box_id: "old.cash_box_id"
+            doc_type:    "'refund'"
+            doc_no:      "new.receipt_no"
+            description: "concat('Refund ', new.receipt_no)"
+            amount_out:  "old.total"
+        - when: "new.status == 'refunded' && old.status == 'paid' && old.payment_method != 'on_account'"
           do: post
           memo: "concat('Refund ', new.receipt_no)"
           lines:
-            - { account: "4000", debit:  "old.total" }
-            - { account: "1000", credit: "old.total" }
-        - when: "new.status == 'refunded' && old.status == 'paid' && old.payment_method != 'cash'"
+            - { account: "4000",                  debit:  "old.total" }
+            - { account: "cash_box.account_code", credit: "old.total" }
+        - when: "new.status == 'refunded' && old.status == 'paid' && old.payment_method == 'on_account'"
+          do: insert
+          table: customer_ledger
+          set:
+            entry_date: "today()"
+            customer_id: "old.customer_id"
+            doc_type:    "'refund'"
+            doc_no:      "new.receipt_no"
+            memo:        "concat('Refund ', new.receipt_no)"
+            credit:      "old.total"
+        - when: "new.status == 'refunded' && old.status == 'paid' && old.payment_method == 'on_account'"
           do: post
-          memo: "concat('Refund ', new.receipt_no)"
+          memo: "concat('Refund on account ', new.receipt_no)"
           lines:
             - { account: "4000", debit:  "old.total" }
-            - { account: "1100", credit: "old.total" }
+            - { account: "1300", credit: "old.total" }
     print:
       # To the kitchen, the moment the order is sent: what to make, for
       # which table. No prices - the kitchen does not need them.
@@ -635,7 +1167,7 @@ tables:
         auto: paid
         blocks:
           - { block: letterhead }
-          - { block: meta, fields: [receipt_no, created_at, dining_table, customer, payment_method] }
+          - { block: meta, fields: [receipt_no, created_at, dining_table, customer, payment_method, served_by] }
           - { block: lines, columns: [product, quantity, price] }
           - { block: totals, fields: [subtotal, total] }
           - { block: code, of: receipt_no, format: qr }
@@ -644,13 +1176,15 @@ tables:
       icon: cash-register
       color: blue
       label: receipt_no
-      list: [receipt_no, status, service, dining_table, total, served_by, created_at, payment_method, customer, item_count]
+      list: [receipt_no, status, service, dining_table, customer, total, served_by, created_at, payment_method, cash_box, item_count]
       search: [receipt_no, note]
       sort: created_at
       filters:
         - { field: status,         type: select }
         - { field: service,        type: select }
         - { field: payment_method, type: select }
+        - { field: cash_box,       type: select }
+        - { field: customer,       type: select }
         - { field: dining_table,   type: select }
         - { field: created_at,     type: date_range }
       # The cashier's question is "what is still to be paid?", so the list
@@ -658,6 +1192,7 @@ tables:
       views:
         - { label: Open orders, filter: { status: open }, default: true }
         - { label: Paid, filter: { status: paid } }
+        - { label: On account, filter: { payment_method: on_account } }
 
   order_items:
     columns:
@@ -725,13 +1260,16 @@ tables:
         product: { unit_cost: cost }
     workflow:
       field: status
+      locked: [received, cancelled]
       transitions:
         - { from: draft, to: ordered, label: "Send to supplier", icon: send,
             guard: "line_count > 0",
             error: "A purchase order with no lines cannot be sent" }
         - { from: ordered, to: received, label: "Mark received", icon: package,
             color: green, roles: [admin, manager] }
-        - { from: "*", to: cancelled, label: "Cancel", icon: circle-x,
+        - { from: draft, to: cancelled, label: "Cancel", icon: circle-x,
+            color: red, roles: [admin, manager], confirm: true }
+        - { from: ordered, to: cancelled, label: "Cancel", icon: circle-x,
             color: red, roles: [admin, manager], confirm: true }
     columns:
       po_no:       { type: sequence, format: "PO-{YYYY}-{####}", reset: yearly }
@@ -779,6 +1317,17 @@ tables:
             - { account: "1200", debit:  "new.quantity * new.unit_cost" }
             - { account: "2000", credit: "new.quantity * new.unit_cost" }
 
+        # The supplier is owed it: their statement, line by line.
+        - do: insert
+          table: supplier_ledger
+          set:
+            entry_date: "today()"
+            supplier_id: "purchase_order.supplier_id"
+            doc_type:    "'purchase'"
+            doc_no:      "purchase_order.po_no"
+            memo:        "concat(new.quantity, ' x ', product.name)"
+            credit:      "new.quantity * new.unit_cost"
+
       on_delete:
         - do: update
           table: products
@@ -791,6 +1340,16 @@ tables:
           lines:
             - { account: "2000", debit:  "old.quantity * old.unit_cost" }
             - { account: "1200", credit: "old.quantity * old.unit_cost" }
+
+        - do: insert
+          table: supplier_ledger
+          set:
+            entry_date: "today()"
+            supplier_id: "purchase_order.supplier_id"
+            doc_type:    "'purchase_reversal'"
+            doc_no:      "purchase_order.po_no"
+            memo:        "concat('Removed ', old.quantity, ' x ', product.name)"
+            debit:       "old.quantity * old.unit_cost"
     ui:
       icon: box
       color: cyan
@@ -883,6 +1442,7 @@ tables:
         - { field: priority,   type: select }
         - { field: created_at, type: date_range }
 
+  # Paid out of a box: the drawer, usually.
   expenses:
     duplicate: true
     columns:
@@ -893,44 +1453,397 @@ tables:
       receipt:     { type: file, accept: [pdf, png, jpg], max_size: 4MB }
     relations:
       supplier: { type: belongs_to, table: suppliers }
+      cash_box: { type: belongs_to, table: cash_boxes }
     actions:
       on_create:
+        - guard: "new.cash_box_id != null"
+          error: "Which cash box was it paid from?"
+        - guard: "new.amount <= cash_box.balance"
+          error: "There is not that much in the box"
+        - do: insert
+          table: cash_book
+          set:
+            cash_box_id: "new.cash_box_id"
+            entry_date:  "new.date"
+            doc_type:    "'expense'"
+            doc_no:      "concat('E-', new.id)"
+            description: "new.description"
+            amount_out:  "new.amount"
         - when: "new.category == 'rent'"
           do: post
           memo: "concat('Rent: ', new.description)"
           lines:
-            - { account: "5100", debit:  "new.amount" }
-            - { account: "1000", credit: "new.amount" }
-
+            - { account: "5100",                  debit:  "new.amount" }
+            - { account: "cash_box.account_code", credit: "new.amount" }
         - when: "new.category == 'utilities'"
           do: post
           memo: "concat('Utilities: ', new.description)"
           lines:
-            - { account: "5200", debit:  "new.amount" }
-            - { account: "1000", credit: "new.amount" }
-
+            - { account: "5200",                  debit:  "new.amount" }
+            - { account: "cash_box.account_code", credit: "new.amount" }
         - when: "new.category == 'wages'"
           do: post
           memo: "concat('Wages: ', new.description)"
           lines:
-            - { account: "5300", debit:  "new.amount" }
-            - { account: "1000", credit: "new.amount" }
-
+            - { account: "5300",                  debit:  "new.amount" }
+            - { account: "cash_box.account_code", credit: "new.amount" }
         - when: "new.category == 'supplies' || new.category == 'other'"
           do: post
           memo: "concat('Expense: ', new.description)"
           lines:
-            - { account: "5400", debit:  "new.amount" }
-            - { account: "1000", credit: "new.amount" }
+            - { account: "5400",                  debit:  "new.amount" }
+            - { account: "cash_box.account_code", credit: "new.amount" }
+      on_update:
+        - guard: "new.amount == old.amount && new.cash_box_id == old.cash_box_id && new.category == old.category"
+          error: "To change the amount, the box or the category, delete this expense and enter it again"
+      on_delete:
+        - do: insert
+          table: cash_book
+          set:
+            entry_date: "today()"
+            cash_box_id: "old.cash_box_id"
+            doc_type:    "'reversal'"
+            doc_no:      "concat('E-', old.id)"
+            description: "concat('Expense deleted: ', old.description)"
+            amount_in:   "old.amount"
+        - do: post
+          memo: "concat('Expense deleted: ', old.description)"
+          lines:
+            - { account: "cash_box.account_code", debit:  "old.amount" }
+            - { account: "5000",                  credit: "old.amount" }
     ui:
-      icon: cash
+      icon: receipt
       color: orange
       label: description
-      list: [date, description, amount, category, supplier, receipt]
+      form: [description, amount, category, cash_box, date, supplier, receipt]
+      list: [date, description, amount, category, cash_box, supplier, receipt]
       search: [description]
       sort: date
       filters:
         - { field: category, type: select }
+        - { field: cash_box, type: select }
         - { field: supplier, type: select }
         - { field: date,     type: date_range }
         - { field: amount,   type: range }
+
+  # ---------------------------------------------------------------
+  # Money
+  # ---------------------------------------------------------------
+
+  # Where money is: the drawer at the counter, what card and mobile
+  # payments settle into, the safe in the back. A box's balance is its
+  # opening amount plus its book - never typed.
+  cash_boxes:
+    columns:
+      name:            { type: string, required: true, unique: true }
+      kind:            { type: enum, values: [cash, card_mobile, safe], default: cash, required: true }
+      account_code:    { type: account, required: true }
+      opening_balance: { type: decimal, default: 0, min: 0 }
+      is_default:      { type: boolean, default: false }
+      active:          { type: boolean, default: true }
+    relations:
+      entries: { type: has_many, table: cash_book, foreign_key: cash_box_id }
+    computed:
+      balance: { expr: "opening_balance + coalesce(sum(entries.net_amount), 0)", type: decimal }
+    seed:
+      - { name: Counter drawer, kind: cash,        account_code: "1000", opening_balance: 2000, is_default: true }
+      - { name: Card and mobile, kind: card_mobile, account_code: "1100" }
+      - { name: Safe,           kind: safe,        account_code: "1010", opening_balance: 150000 }
+    ui:
+      icon: wallet
+      color: green
+      label: name
+      default: is_default
+      list: [name, kind, balance, is_default, active]
+      form: [name, kind, account_code, opening_balance, is_default, active]
+      sort: name
+      filters:
+        - { field: kind,   type: select }
+        - { field: active, type: boolean }
+
+  # Every amount into or out of a box, written by the sale, payment,
+  # expense, transfer or count that moved it.
+  cash_book:
+    columns:
+      entry_date:  { type: date, required: true, default: today }
+      doc_type:    { type: enum, values: [sale, refund, customer_payment, supplier_payment, expense, transfer_in, transfer_out, count_difference, reversal], default: reversal, required: true }
+      doc_no:      { type: string }
+      description: { type: string }
+      amount_in:   { type: decimal, default: 0 }
+      amount_out:  { type: decimal, default: 0 }
+    relations:
+      cash_box: { type: belongs_to, table: cash_boxes }
+    computed:
+      net_amount: { expr: "amount_in - amount_out", type: decimal }
+    ui:
+      icon: book
+      color: green
+      label: doc_no
+      list: [entry_date, cash_box, doc_type, doc_no, description, amount_in, amount_out, net_amount]
+      search: [doc_no, description]
+      sort: entry_date
+      running: { of: net_amount, order: entry_date }
+      filters:
+        - { field: cash_box,   type: select }
+        - { field: doc_type,   type: select }
+        - { field: entry_date, type: date_range }
+
+  # The day's close: count the drawer, and whatever it is off by against
+  # its book is posted as over or short - so the box's balance is the
+  # cash that is actually there.
+  cash_counts:
+    owner_field: counted_by
+    columns:
+      count_no:   { type: sequence, format: "CC-{YYYY}{MM}{DD}-{##}", reset: daily }
+      count_date: { type: date, required: true, default: today }
+      # What the book says should be there, taken when the count is saved.
+      expected:   { type: decimal, default: 0 }
+      counted:    { type: decimal, required: true, min: 0 }
+      note:       { type: string }
+    relations:
+      cash_box:   { type: belongs_to, table: cash_boxes }
+      counted_by: { type: belongs_to, table: users }
+    computed:
+      difference: { expr: "counted - expected", type: decimal }
+    actions:
+      on_create:
+        - guard: "new.cash_box_id != null"
+          error: "Which box was counted?"
+        - do: update
+          table: cash_counts
+          where: "id == new.id"
+          set:
+            expected: "cash_box.balance"
+        - when: "new.counted > cash_box.balance"
+          do: insert
+          table: cash_book
+          set:
+            cash_box_id: "new.cash_box_id"
+            entry_date:  "new.count_date"
+            doc_type:    "'count_difference'"
+            doc_no:      "new.count_no"
+            description: "'Over at count'"
+            amount_in:   "new.counted - cash_box.balance"
+        - when: "new.counted < cash_box.balance"
+          do: insert
+          table: cash_book
+          set:
+            cash_box_id: "new.cash_box_id"
+            entry_date:  "new.count_date"
+            doc_type:    "'count_difference'"
+            doc_no:      "new.count_no"
+            description: "'Short at count'"
+            amount_out:  "cash_box.balance - new.counted"
+        - when: "new.counted > cash_box.balance"
+          do: post
+          memo: "concat('Count ', new.count_no, ' - over')"
+          lines:
+            - { account: "cash_box.account_code", debit:  "new.counted - cash_box.balance" }
+            - { account: "5500",                  credit: "new.counted - cash_box.balance" }
+        - when: "new.counted < cash_box.balance"
+          do: post
+          memo: "concat('Count ', new.count_no, ' - short')"
+          lines:
+            - { account: "5500",                  debit:  "cash_box.balance - new.counted" }
+            - { account: "cash_box.account_code", credit: "cash_box.balance - new.counted" }
+      on_update:
+        - guard: "new.counted == old.counted && new.cash_box_id == old.cash_box_id"
+          error: "A count is final - count again instead"
+    ui:
+      icon: calculator
+      color: teal
+      label: count_no
+      form: [cash_box, counted, count_date, note]
+      list: [count_no, count_date, cash_box, expected, counted, difference, counted_by, note]
+      sort: count_date
+      filters:
+        - { field: cash_box,   type: select }
+        - { field: count_date, type: date_range }
+
+  # Money moved between boxes: the drawer's takings into the safe, a float
+  # back out of it.
+  cash_transfers:
+    columns:
+      transfer_no:   { type: sequence, format: "CT-{YYYY}-{####}", reset: yearly }
+      transfer_date: { type: date, required: true, default: today }
+      amount:        { type: decimal, required: true, min: 0 }
+      note:          { type: string }
+    relations:
+      from_box: { type: belongs_to, table: cash_boxes }
+      to_box:   { type: belongs_to, table: cash_boxes }
+    actions:
+      on_create:
+        - guard: "new.amount > 0"
+          error: "A transfer has to have an amount"
+        - guard: "new.from_box_id != null && new.to_box_id != null && new.from_box_id != new.to_box_id"
+          error: "Pick two different boxes"
+        - guard: "new.amount <= from_box.balance"
+          error: "There is not that much in the box it comes from"
+        - do: insert
+          table: cash_book
+          set:
+            cash_box_id: "new.from_box_id"
+            entry_date:  "new.transfer_date"
+            doc_type:    "'transfer_out'"
+            doc_no:      "new.transfer_no"
+            description: "concat('To ', to_box.name)"
+            amount_out:  "new.amount"
+        - do: insert
+          table: cash_book
+          set:
+            cash_box_id: "new.to_box_id"
+            entry_date:  "new.transfer_date"
+            doc_type:    "'transfer_in'"
+            doc_no:      "new.transfer_no"
+            description: "concat('From ', from_box.name)"
+            amount_in:   "new.amount"
+        - do: post
+          memo: "concat('Transfer ', new.transfer_no)"
+          lines:
+            - { account: "to_box.account_code",   debit:  "new.amount" }
+            - { account: "from_box.account_code", credit: "new.amount" }
+      on_update:
+        - guard: "new.amount == old.amount && new.from_box_id == old.from_box_id && new.to_box_id == old.to_box_id"
+          error: "To change a transfer, delete it and enter it again"
+      on_delete:
+        - do: insert
+          table: cash_book
+          set:
+            entry_date: "today()"
+            cash_box_id: "old.from_box_id"
+            doc_type:    "'reversal'"
+            doc_no:      "old.transfer_no"
+            description: "'Transfer deleted'"
+            amount_in:   "old.amount"
+        - do: insert
+          table: cash_book
+          set:
+            entry_date: "today()"
+            cash_box_id: "old.to_box_id"
+            doc_type:    "'reversal'"
+            doc_no:      "old.transfer_no"
+            description: "'Transfer deleted'"
+            amount_out:  "old.amount"
+        - do: post
+          memo: "concat('Transfer deleted ', old.transfer_no)"
+          lines:
+            - { account: "from_box.account_code", debit:  "old.amount" }
+            - { account: "to_box.account_code",   credit: "old.amount" }
+    ui:
+      icon: arrows-exchange
+      color: blue
+      label: transfer_no
+      form: [from_box, to_box, amount, transfer_date, note]
+      list: [transfer_no, transfer_date, from_box, to_box, amount, note]
+      sort: transfer_date
+      filters:
+        - { field: from_box,      type: select }
+        - { field: to_box,        type: select }
+        - { field: transfer_date, type: date_range }
+
+  # What the cafe owes each supplier, line by line.
+  supplier_ledger:
+    columns:
+      entry_date: { type: date, required: true, default: today }
+      doc_type:   { type: enum, values: [purchase, purchase_reversal, payment, payment_reversal, adjustment], default: adjustment, required: true }
+      doc_no:     { type: string }
+      memo:       { type: string }
+      debit:      { type: decimal, default: 0 }
+      credit:     { type: decimal, default: 0 }
+    relations:
+      supplier: { type: belongs_to, table: suppliers }
+    computed:
+      net_amount: { expr: "credit - debit", type: decimal }
+    ui:
+      icon: file-invoice
+      color: indigo
+      label: doc_no
+      list: [entry_date, supplier, doc_type, doc_no, memo, debit, credit, net_amount]
+      search: [doc_no, memo]
+      sort: entry_date
+      running: { of: net_amount, order: entry_date }
+      filters:
+        - { field: supplier,   type: select }
+        - { field: doc_type,   type: select }
+        - { field: entry_date, type: date_range }
+
+  # Paying a supplier, out of a box.
+  supplier_payments:
+    columns:
+      payment_no:   { type: sequence, format: "SP-{YYYY}-{####}", reset: yearly }
+      payment_date: { type: date, required: true, default: today }
+      amount:       { type: decimal, required: true, min: 0 }
+      note:         { type: string }
+    relations:
+      supplier: { type: belongs_to, table: suppliers }
+      cash_box: { type: belongs_to, table: cash_boxes }
+    actions:
+      on_create:
+        - guard: "new.amount > 0"
+          error: "A payment has to have an amount"
+        - guard: "new.supplier_id != null && new.cash_box_id != null"
+          error: "Who was paid, and from which box?"
+        - guard: "new.amount <= cash_box.balance"
+          error: "There is not that much in the box"
+        - do: insert
+          table: supplier_ledger
+          set:
+            supplier_id: "new.supplier_id"
+            entry_date:  "new.payment_date"
+            doc_type:    "'payment'"
+            doc_no:      "new.payment_no"
+            memo:        "concat('Paid from ', cash_box.name)"
+            debit:       "new.amount"
+        - do: insert
+          table: cash_book
+          set:
+            cash_box_id: "new.cash_box_id"
+            entry_date:  "new.payment_date"
+            doc_type:    "'supplier_payment'"
+            doc_no:      "new.payment_no"
+            description: "concat('To ', supplier.name)"
+            amount_out:  "new.amount"
+        - do: post
+          memo: "concat('Paid ', supplier.name, ' ', new.payment_no)"
+          lines:
+            - { account: "2000",                  debit:  "new.amount" }
+            - { account: "cash_box.account_code", credit: "new.amount" }
+      on_update:
+        - guard: "new.amount == old.amount && new.supplier_id == old.supplier_id && new.cash_box_id == old.cash_box_id"
+          error: "To change the amount, the supplier or the box, delete this payment and enter it again"
+      on_delete:
+        - do: insert
+          table: supplier_ledger
+          set:
+            entry_date: "today()"
+            supplier_id: "old.supplier_id"
+            doc_type:    "'payment_reversal'"
+            doc_no:      "old.payment_no"
+            memo:        "'Payment deleted'"
+            credit:      "old.amount"
+        - do: insert
+          table: cash_book
+          set:
+            entry_date: "today()"
+            cash_box_id: "old.cash_box_id"
+            doc_type:    "'reversal'"
+            doc_no:      "old.payment_no"
+            description: "'Supplier payment deleted'"
+            amount_in:   "old.amount"
+        - do: post
+          memo: "concat('Reversal of payment ', old.payment_no)"
+          lines:
+            - { account: "cash_box.account_code", debit:  "old.amount" }
+            - { account: "2000",                  credit: "old.amount" }
+    ui:
+      icon: cash-banknote
+      color: indigo
+      label: payment_no
+      form: [supplier, amount, cash_box, payment_date, note]
+      list: [payment_no, payment_date, supplier, amount, cash_box, note]
+      search: [payment_no, note]
+      sort: payment_date
+      filters:
+        - { field: supplier,     type: select }
+        - { field: cash_box,     type: select }
+        - { field: payment_date, type: date_range }

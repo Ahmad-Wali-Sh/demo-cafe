@@ -15,11 +15,16 @@ is paid, tables fill and free, the audit log names who did what.
 
 The API stamps everything with "now", so the last step moves the orders and
 deliveries back across the past fourteen days, in one transaction: orders,
-lines, the journal entries their payment posted and their audit rows
-together, with receipt numbers renumbered per day (R-YYYYMMDD-NNNN) and the
-daily counters set to match. Expenses already carry their own dates; their
-journal entries are moved to them. The last hour's orders stay open, so the
-floor has occupied tables and the cashier has something to take.
+lines, the journal entries their payment posted, the cash book and customer
+account lines it wrote and their audit rows together, with receipt numbers
+renumbered per day (R-YYYYMMDD-NNNN) and the daily counters set to match.
+The money follows the day: cash and card go into their boxes, some regulars
+put it on their account and pay it off later, every evening the drawer's
+takings go to the safe and the drawer is counted, and suppliers are paid
+from the safe. Expenses, payments, transfers and counts carry their own
+dates; their book and journal lines are moved to them. The last hour's
+orders stay open, so the floor has occupied tables and the cashier has
+something to take.
 
 Deterministic: a fixed seed, so a rerun on a fresh database makes the same
 cafe.
@@ -92,6 +97,21 @@ users = {u["username"]: u["id"] for u in rows("/users")}
 staff = [users["sara"], users["nasir"], users["jawad"], users["farid"]]
 waiters, cashiers = ["nasir", "farid"], ["sara"]
 stock = {name: p["stock"] for name, p in products.items()}
+boxes = {b["kind"]: b["id"] for b in rows("/cash_boxes")}
+drawer, card_box, safe = boxes["cash"], boxes["card_mobile"], boxes["safe"]
+FLOAT = 2000                      # what stays in the drawer overnight
+
+# The day the books were opened: what was in each box and on each regular's
+# old tab, against the owner's equity - one entry, so the balance sheet
+# agrees with the boxes and the accounts from the first page.
+opening = [{"account": b["account_code"], "debit": float(b["opening_balance"])}
+           for b in rows("/cash_boxes") if float(b["opening_balance"]) > 0]
+tabs = sum(float(c["balance"]) for c in customers)
+if tabs > 0:
+    opening.append({"account": "1300", "debit": tabs})
+call("POST", "/accounting/entries", {
+    "date": (today - dt.timedelta(days=14)).isoformat(), "memo": "Opening balances",
+    "lines": opening + [{"account": "3000", "credit": sum(l["debit"] for l in opening)}]})
 
 # ---- deliveries: (days ago, supplier, [(item, qty)], final status) -----------
 deliveries = [
@@ -147,9 +167,39 @@ takeaway_at = [i for i, o in enumerate(plan) if not o["dine_in"]]
 still_open = set(dine_in_at[-3:]) | set(takeaway_at[-1:])
 open_tables = rng.sample([t["id"] for t in tables], 3)
 
+def balance(box):
+    as_("admin")
+    return float(call("GET", f"/cash_boxes/{box}")["balance"])
+
+
+transfer_dates, count_dates = {}, {}
+
+
+def close_day(d):
+    """The evening: the takings above the float go to the safe, then the
+    drawer is counted - usually right, now and then a little off."""
+    takings = balance(drawer) - FLOAT
+    as_("sara")
+    if takings > 0:
+        t = call("POST", "/cash_transfers", {"from_box_id": drawer, "to_box_id": safe,
+                                             "amount": round(takings), "note": "Evening takings"})
+        transfer_dates[t["id"]] = d
+    expected = balance(drawer)
+    as_("sara")
+    off = rng.choice([0, 0, 0, 0, 0, -50, -20, 30])
+    c = call("POST", "/cash_counts", {"cash_box_id": drawer, "counted": expected + off,
+                                      "note": "" if off == 0 else ("Short - probably change" if off < 0 else "Over")})
+    count_dates[c["id"]] = d
+
+
 order_dates = {}
 paid_orders = []
+on_account = []
+open_day = None
 for i, o in enumerate(plan):
+    if open_day and o["sent"].date() != open_day:
+        close_day(open_day)
+    open_day = o["sent"].date()
     picks = {n: q for n, q in o["picks"].items() if stock[n] - q >= 2}
     if not picks:
         continue
@@ -170,8 +220,16 @@ for i, o in enumerate(plan):
     order_dates[created["id"]] = o["sent"].strftime("%Y-%m-%d %H:%M:%S")
     if i not in still_open:
         as_(rng.choice(cashiers))
+        # A regular now and then puts it on their account.
+        if o["customer"] and rng.random() < 0.35:
+            call("POST", f"/orders/{created['id']}/transition",
+                 {"to": "paid", "values": {"payment_method": "on_account"}})
+            on_account.append(o["customer"])
+            continue
         method = rng.choices(["cash", "card", "mobile"], [70, 15, 15])[0]
-        call("POST", f"/orders/{created['id']}/transition", {"to": "paid", "values": {"payment_method": method}})
+        box = drawer if method == "cash" else card_box
+        call("POST", f"/orders/{created['id']}/transition",
+             {"to": "paid", "values": {"payment_method": method, "cash_box_id": box}})
         paid_orders.append(created["id"])
 
 # A refund and a cancelled order, the way they happen: by the manager.
@@ -204,10 +262,34 @@ expenses = [
 for d, desc, amount, cat, sup in expenses:
     if d > today:
         continue
-    e = {"date": d.isoformat(), "description": desc, "amount": amount, "category": cat}
+    # Rent, wages and the bills come out of the safe; small things out of the drawer.
+    e = {"date": d.isoformat(), "description": desc, "amount": amount, "category": cat,
+         "cash_box_id": safe if cat in ("rent", "wages", "utilities") or balance(drawer) < amount else drawer}
     if sup:
         e["supplier_id"] = suppliers[sup]
+    as_("admin")
     call("POST", "/expenses", e)
+
+# ---- regulars paying off their accounts, suppliers being paid ----------------
+payment_dates = {}
+as_("sara")
+owing = {c["id"]: float(c["balance"]) for c in rows("/customers") if float(c["balance"]) > 0}
+for n, (cid, owed) in enumerate(sorted(owing.items())):
+    if n % 2 == 0 or owed < 100:
+        continue                                   # some still owe
+    paid = round(owed * rng.choice([0.5, 1.0]) / 10) * 10
+    p = call("POST", "/customer_payments", {"customer_id": cid, "amount": paid, "cash_box_id": drawer,
+                                            "payment_date": (today - dt.timedelta(days=rng.randint(1, 4))).isoformat()})
+    payment_dates[("customer_payments", p["id"])] = p["payment_date"]
+
+as_("admin")
+for name, share, ago in [("Kabul Coffee Roasters", 1.0, 8), ("Green Valley Dairy", 0.6, 3)]:
+    sup = next(s for s in rows("/suppliers") if s["name"] == name)
+    amount = round(float(sup["balance"]) * share / 10) * 10
+    if amount > 0:
+        p = call("POST", "/supplier_payments", {"supplier_id": sup["id"], "amount": amount, "cash_box_id": safe,
+                                                "payment_date": (today - dt.timedelta(days=ago)).isoformat()})
+        payment_dates[("supplier_payments", p["id"])] = p["payment_date"]
 
 # ---- reservations: some done, some tonight, some coming ---------------------
 def at(offset_days, hh, mm=0):
@@ -245,6 +327,15 @@ for subject, details, priority, cost, path in [
 def values(pairs):
     return ",\n".join(f"({i}, '{t}')" for i, t in sorted(pairs.items()))
 
+def date_rows(pairs):
+    return ",\n".join(f"({i}, '{d}')" for i, d in sorted(pairs.items()))
+
+
+cc = count_dates or {0: today}
+ct = transfer_dates or {0: today}
+cp = {i: d for (t, i), d in payment_dates.items() if t == "customer_payments"} or {0: today}
+sp = {i: d for (t, i), d in payment_dates.items() if t == "supplier_payments"} or {0: today}
+
 sql = f"""
 BEGIN;
 CREATE TEMP TABLE o_when (id int PRIMARY KEY, at text) ON COMMIT DROP;
@@ -252,6 +343,12 @@ INSERT INTO o_when VALUES {values(order_dates)};
 CREATE TEMP TABLE p_when (id int PRIMARY KEY, at text) ON COMMIT DROP;
 INSERT INTO p_when VALUES {values(po_dates)};
 
+-- The book and account lines a sale wrote carry its receipt number, which
+-- is about to change: move them with the order first.
+UPDATE cash_book b SET entry_date = left(w.at, 10), created_at = w.at
+  FROM orders o JOIN o_when w ON w.id = o.id WHERE b.doc_no = o.receipt_no AND b.doc_type IN ('sale', 'refund');
+UPDATE customer_ledger c SET entry_date = left(w.at, 10), created_at = w.at
+  FROM orders o JOIN o_when w ON w.id = o.id WHERE c.doc_no = o.receipt_no AND c.doc_type IN ('sale', 'refund');
 UPDATE orders o SET created_at = w.at, updated_at = w.at FROM o_when w WHERE o.id = w.id;
 UPDATE order_items l SET created_at = w.at, updated_at = w.at FROM o_when w WHERE l.order_id = w.id;
 -- Paid about twenty-five minutes after it was sent; the sale (and any
@@ -273,13 +370,64 @@ UPDATE journal_entries e SET entry_date = left(w.at, 10), created_at = w.at
 
 UPDATE journal_entries e SET entry_date = x.date, created_at = x.date || ' 10:00:00'
   FROM expenses x WHERE e.source_table = 'expenses' AND e.source_id = x.id;
+UPDATE cash_book b SET entry_date = x.date, created_at = x.date || ' 10:00:00'
+  FROM expenses x WHERE b.doc_no = 'E-' || x.id;
 UPDATE expenses SET created_at = date || ' 10:00:00';
+UPDATE supplier_ledger s SET entry_date = left(p.created_at, 10), created_at = p.created_at
+  FROM purchase_orders p WHERE s.doc_no = p.po_no AND s.doc_type = 'purchase';
+
+-- Evening transfers and counts, on the day they closed.
+CREATE TEMP TABLE t_when (id int PRIMARY KEY, d text) ON COMMIT DROP;
+INSERT INTO t_when VALUES {date_rows(ct)};
+CREATE TEMP TABLE c_when (id int PRIMARY KEY, d text) ON COMMIT DROP;
+INSERT INTO c_when VALUES {date_rows(cc)};
+UPDATE cash_book b SET entry_date = w.d, created_at = w.d || ' 21:30:00'
+  FROM cash_transfers t JOIN t_when w ON w.id = t.id WHERE b.doc_no = t.transfer_no;
+UPDATE journal_entries e SET entry_date = w.d, created_at = w.d || ' 21:30:00'
+  FROM t_when w WHERE e.source_table = 'cash_transfers' AND e.source_id = w.id;
+UPDATE cash_transfers t SET transfer_date = w.d, created_at = w.d || ' 21:30:00' FROM t_when w WHERE t.id = w.id;
+-- Count numbers follow their day too (CC-YYYYMMDD-01).
+UPDATE cash_book b SET entry_date = w.d, created_at = w.d || ' 21:45:00',
+       doc_no = 'CC-' || replace(w.d, '-', '') || '-01'
+  FROM cash_counts c JOIN c_when w ON w.id = c.id WHERE b.doc_no = c.count_no;
+UPDATE journal_entries e SET entry_date = w.d, created_at = w.d || ' 21:45:00'
+  FROM c_when w WHERE e.source_table = 'cash_counts' AND e.source_id = w.id;
+UPDATE cash_counts c SET count_date = w.d, created_at = w.d || ' 21:45:00', count_no = 'tmp-' || c.id
+  FROM c_when w WHERE c.id = w.id;
+UPDATE cash_counts c SET count_no = 'CC-' || replace(w.d, '-', '') || '-01' FROM c_when w WHERE c.id = w.id;
+DELETE FROM sequences WHERE key = 'cash_counts.count_no';
+INSERT INTO sequences (key, period, value)
+  SELECT 'cash_counts.count_no', count_date, count(*) FROM cash_counts GROUP BY 1, 2;
+
+-- Payments already carry their date; their lines follow it.
+CREATE TEMP TABLE cp_when (id int PRIMARY KEY, d text) ON COMMIT DROP;
+INSERT INTO cp_when VALUES {date_rows(cp)};
+CREATE TEMP TABLE sp_when (id int PRIMARY KEY, d text) ON COMMIT DROP;
+INSERT INTO sp_when VALUES {date_rows(sp)};
+UPDATE cash_book b SET entry_date = w.d, created_at = w.d || ' 12:00:00'
+  FROM customer_payments p JOIN cp_when w ON w.id = p.id WHERE b.doc_no = p.payment_no;
+UPDATE customer_ledger c SET created_at = w.d || ' 12:00:00'
+  FROM customer_payments p JOIN cp_when w ON w.id = p.id WHERE c.doc_no = p.payment_no;
+UPDATE journal_entries e SET entry_date = w.d, created_at = w.d || ' 12:00:00'
+  FROM cp_when w WHERE e.source_table = 'customer_payments' AND e.source_id = w.id;
+UPDATE customer_payments p SET created_at = w.d || ' 12:00:00' FROM cp_when w WHERE p.id = w.id;
+UPDATE cash_book b SET entry_date = w.d, created_at = w.d || ' 11:00:00'
+  FROM supplier_payments p JOIN sp_when w ON w.id = p.id WHERE b.doc_no = p.payment_no;
+UPDATE supplier_ledger s SET created_at = w.d || ' 11:00:00'
+  FROM supplier_payments p JOIN sp_when w ON w.id = p.id WHERE s.doc_no = p.payment_no;
+UPDATE journal_entries e SET entry_date = w.d, created_at = w.d || ' 11:00:00'
+  FROM sp_when w WHERE e.source_table = 'supplier_payments' AND e.source_id = w.id;
+UPDATE supplier_payments p SET created_at = w.d || ' 11:00:00' FROM sp_when w WHERE p.id = w.id;
 
 -- Receipt numbers follow the day: two passes, because receipt_no is unique.
 CREATE TEMP TABLE renum ON COMMIT DROP AS
   SELECT id, 'R-' || replace(left(created_at, 10), '-', '') || '-' ||
          lpad(row_number() OVER (PARTITION BY left(created_at, 10) ORDER BY created_at, id)::text, 4, '0') AS no
   FROM orders;
+UPDATE cash_book b SET doc_no = r.no FROM orders o JOIN renum r ON r.id = o.id
+  WHERE b.doc_no = o.receipt_no AND b.doc_type IN ('sale', 'refund');
+UPDATE customer_ledger c SET doc_no = r.no FROM orders o JOIN renum r ON r.id = o.id
+  WHERE c.doc_no = o.receipt_no AND c.doc_type IN ('sale', 'refund');
 UPDATE orders o SET receipt_no = 'tmp-' || o.id FROM renum r WHERE o.id = r.id;
 UPDATE orders o SET receipt_no = r.no FROM renum r WHERE o.id = r.id;
 DELETE FROM sequences WHERE key = 'orders.receipt_no';
@@ -293,5 +441,5 @@ subprocess.run(["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "--dbname", url], i
                check=True, stdout=subprocess.DEVNULL)
 
 print(f"demo activity: {len(po_dates)} purchase orders, {len(order_dates)} orders over 14 days "
-      f"({len(order_dates) - len(paid_orders) - 1} open, 1 refunded, 1 cancelled), {len(expenses)} expenses, "
-      f"reservations, shifts and repairs")
+      f"({len(on_account)} on account, 1 refunded, 1 cancelled), {len(count_dates)} drawer closes, "
+      f"{len(payment_dates)} payments, {len(expenses)} expenses, reservations, shifts and repairs")
