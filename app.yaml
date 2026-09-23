@@ -1,9 +1,11 @@
 # Cafe System - the public demo at cafe.sharifylabs.com.
 #
-# A cafe run end to end: a register that takes dine-in and takeaway orders
-# at a table, a floor of tables moving between free, occupied and waiting
-# to pay, a menu whose items can be taken off for the day, regular
-# customers with credit, staff shifts, purchasing, upkeep and the books.
+# A cafe the way one is run: waiters take orders at the tables and send
+# them - the kitchen ticket prints - and cashiers take the money, which
+# prints the receipt. Orders are open until paid and cannot be changed once
+# they are. The floor of tables follows the orders, the menu can take an
+# item off for the day, regulars run a tab, staff work shifts, and the
+# books are posted when money actually changes hands.
 #
 # Built from appgen's examples/cafe, as a demo: PostgreSQL, features.demo
 # (the shared login cannot be changed), no licence. The transactions -
@@ -46,7 +48,10 @@ i18n:
   default: en
   languages: [en, fa]
   rtl: [fa]
-  calendar: gregorian
+  # Solar Hijri with the Afghan month names (Hamal, Sawr ... Sunbula),
+  # and Gregorian for whoever prefers it, in Settings > Preferences.
+  calendar: both
+  jalali_names: afghan
   strings:
     language.en: { en: English }
     language.fa: { fa: فارسی }
@@ -87,6 +92,19 @@ i18n:
     orders.payment_method: { fa: روش پرداخت }
     orders.customer:       { fa: مشتری }
     orders.total:          { fa: جمع کل }
+    orders.served_by:      { en: Waiter, fa: گارسون }
+    orders.status.open:     { en: Open, fa: باز }
+    orders.status.paid:     { en: Paid, fa: پرداخت شده }
+    orders.status.refunded: { en: Refunded, fa: پس داده شده }
+    orders.status.void:     { en: Cancelled, fa: لغو شده }
+    orders.payment_method.cash:   { en: Cash, fa: نقد }
+    orders.payment_method.card:   { en: Card, fa: کارت }
+    orders.payment_method.mobile: { en: Mobile, fa: موبایل }
+    view.orders.Open orders: { fa: سفارش‌های باز }
+    view.orders.Paid:        { fa: پرداخت شده }
+    transition.orders.open.paid: { fa: گرفتن پول }
+    transition.orders.open.void: { fa: لغو سفارش }
+    transition.orders.paid.refunded: { fa: پس دادن پول }
 
     dining_tables.status.free:           { en: Free, fa: خالی }
     dining_tables.status.occupied:       { en: Occupied, fa: اشغال }
@@ -109,19 +127,21 @@ settings:
     phone:        { type: string, default: "+93 700 000 000" }
     currency:     { type: string, default: "AFN" }
     low_stock_threshold: { type: int, default: 5, min: 0 }
+    receipt_footer: { type: text, default: "Thank you - see you again soon." }
 
 auth:
   table: users
   identity: username
   password_field: password
-  # admin is the demo login. The other three are the cafe's staff, so the
-  # shift rota and "served by" have people in them; their passwords are
-  # random and handed to nobody.
+  # admin is the demo login. The rest are the cafe's staff, so the rota
+  # and "Waiter" have people in them; their passwords are random and
+  # handed to nobody (demo/activity.py reads them from here to act as them).
   seed:
     - { username: admin,  password: "admin$8", role: admin,   name: Cafe Owner }
     - { username: jawad,  password: "J7q#kP2v!xR9wL4m", role: manager, name: Jawad Ahmadi }
     - { username: sara,   password: "S3n@vB8c%tY6pQ1z", role: cashier, name: Sara Karimi }
-    - { username: nasir,  password: "N5d&hW2k*gT8rE4x", role: cashier, name: Nasir Popal }
+    - { username: nasir,  password: "N5d&hW2k*gT8rE4x", role: waiter,  name: Nasir Popal }
+    - { username: farid,  password: "F9r!mQ3x&bL7tZ2w", role: waiter,  name: Farid Hotaki }
 
 roles:
   admin:
@@ -147,7 +167,25 @@ roles:
       users:           { read: own, update: own }
       settings:        { read: true, update: true }
 
+  # Takes the money: can sell at the counter, and take payment on any
+  # open order (the "Take payment" move names this role).
   cashier:
+    tables:
+      orders:        { create: true, read: true, update: true, delete: false }
+      order_items:   { create: true, read: true, update: true, delete: true }
+      dining_tables: { read: true, update: true }
+      products:      { read: true }
+      categories:    { read: true }
+      customers:     { create: true, read: true, update: true, delete: false }
+      shifts:        { read: true }
+      reservations:  { create: true, read: true, update: true, delete: false }
+      maintenance:   { create: true, read: true, update: true, delete: false }
+      users:         { read: own, update: own }
+      settings:      { read: true }
+
+  # Takes orders at the tables and sends them. Can add to an open order;
+  # cannot take payment, refund or cancel.
+  waiter:
     tables:
       orders:        { create: true, read: true, update: true, delete: false }
       order_items:   { create: true, read: true, update: true, delete: true }
@@ -188,6 +226,7 @@ reports:
     title: Daily Sales
     icon: chart-line
     table: order_items
+    filter: "order.status == 'paid'"
     group_by: { field: order.created_at, bucket: day, label: Day }
     metrics:
       - { label: Revenue, expr: "sum(quantity * price)" }
@@ -198,6 +237,7 @@ reports:
     title: Best Sellers
     icon: chart-bar
     table: order_items
+    filter: "order.status == 'paid'"
     group_by: { field: product.name, label: Item }
     metrics:
       - { label: Sold,    expr: "sum(quantity)" }
@@ -210,11 +250,21 @@ reports:
     title: Dine-in and Takeaway
     icon: chart-pie
     table: order_items
+    filter: "order.status == 'paid'"
     group_by: { field: order.service, label: Service }
     metrics:
       - { label: Revenue, expr: "sum(quantity * price)" }
       - { label: Lines,   expr: "count()" }
     chart: { type: donut, x: bucket, y: [Revenue] }
+
+  orders_by_status:
+    title: Orders by State
+    icon: clipboard-list
+    table: orders
+    group_by: { field: status, label: State }
+    metrics:
+      - { label: Orders, expr: "count()" }
+    chart: { type: bar, x: bucket, y: [Orders] }
 
   expenses_by_category:
     title: Expenses by Category
@@ -250,6 +300,7 @@ dashboard:
   cards:
     - { label: Revenue Today,  report: daily_sales,          metric: Revenue, agg: last, icon: cash,          color: teal }
     - { label: Items Sold,     report: daily_sales,          metric: Items,   agg: sum,  icon: shopping-cart, color: blue }
+    - { label: Orders (all states), report: orders_by_status, metric: Orders, agg: sum, icon: clipboard-list, color: grape }
     - { label: Total Expenses, report: expenses_by_category, metric: Total,   agg: sum,  icon: receipt,       color: orange }
     - { label: Stock Bought,   report: purchases_by_product, metric: Units,   agg: sum,  icon: truck,         color: violet }
   charts: [daily_sales, top_products, sales_by_service, expenses_by_category]
@@ -375,12 +426,12 @@ tables:
       seats:  { type: int, required: true, min: 1, default: 4 }
       status: { type: enum, values: [free, occupied, waiting_to_pay, reserved], default: free, required: true }
     seed:
-      - { name: T1, area: window,  seats: 2, status: occupied }
+      - { name: T1, area: window,  seats: 2, status: free }
       - { name: T2, area: window,  seats: 2, status: free }
-      - { name: T3, area: inside,  seats: 4, status: waiting_to_pay }
+      - { name: T3, area: inside,  seats: 4, status: free }
       - { name: T4, area: inside,  seats: 4, status: free }
-      - { name: T5, area: inside,  seats: 6, status: reserved }
-      - { name: T6, area: terrace, seats: 4, status: occupied }
+      - { name: T5, area: inside,  seats: 6, status: free }
+      - { name: T6, area: terrace, seats: 4, status: free }
       - { name: T7, area: terrace, seats: 4, status: free }
       - { name: T8, area: terrace, seats: 8, status: free }
     ui:
@@ -465,32 +516,43 @@ tables:
   # The till
   # ---------------------------------------------------------------
 
+  # An order is sent (open), then paid - two people, two moments. The
+  # register's "Send order" saves it open and prints the kitchen ticket;
+  # "Take payment" - at the register, or on the order later - asks how it
+  # was paid, locks it, frees the table and prints the receipt.
   orders:
     page: pos
     soft_delete: true
+    # The waiter who sent it, from the session: nobody picks themselves.
+    owner_field: served_by
     pos:
       lines: order_items
       catalog: products
       group_by: category
       tile:    { label: name, price: price, image: photo, badge: stock }
       line:    { quantity: quantity, price: price }
-      payment: payment_method
-      header:  [service, dining_table, customer]
+      header:  [service, dining_table, customer, note]
       totals:  [subtotal, total, item_count]
+      settle: paid
     workflow:
       field: status
+      # Paid, refunded or cancelled: finished. Moved on by the buttons
+      # above only - never edited, never deleted, and neither are its lines.
+      locked: [paid, refunded, void]
       transitions:
+        - { from: open, to: paid, label: "Take payment", icon: cash,
+            color: green, roles: [admin, manager, cashier], ask: [payment_method],
+            guard: "item_count > 0", error: "An order with nothing on it cannot be paid" }
+        - { from: open, to: void, label: "Cancel order", icon: circle-x,
+            color: red, roles: [admin, manager], confirm: true }
         - { from: paid, to: refunded, label: "Refund", icon: receipt-refund,
             color: red, roles: [admin, manager], confirm: true }
-        - { from: paid, to: void, label: "Void", icon: circle-x,
-            color: red, roles: [admin], confirm: true,
-            guard: "item_count == 0",
-            error: "Only an empty ticket can be voided - refund it instead" }
     columns:
       receipt_no:       { type: sequence, format: "R-{YYYY}{MM}{DD}-{####}", reset: daily }
       service:          { type: enum, values: [dine_in, takeaway], default: dine_in, required: true }
-      status:           { type: enum, values: [paid, refunded, void], default: paid, required: true }
-      payment_method:   { type: enum, values: [cash, card, mobile], default: cash, required: true }
+      status:           { type: enum, values: [open, paid, refunded, void], default: open, required: true }
+      # Empty until it is paid: it is the answer "Take payment" asks for.
+      payment_method:   { type: enum, values: [cash, card, mobile] }
       discount_percent: { type: decimal, default: 0, min: 0, max: 100 }
       note:             { type: string }
     relations:
@@ -506,19 +568,96 @@ tables:
       on_create:
         - guard: "new.service == 'takeaway' || new.dining_table_id != null"
           error: "A dine-in order needs a table"
+        # The guests are at the table now.
+        - when: "new.service == 'dine_in'"
+          do: update
+          table: dining_tables
+          where: "id == new.dining_table_id"
+          set:
+            status: "'occupied'"
+      on_update:
+        # Money in, sale recognised - when it is paid, not when it is
+        # ordered. Cash to the drawer, card and mobile to clearing.
+        - when: "new.status == 'paid' && old.status != 'paid' && new.payment_method == 'cash'"
+          do: post
+          memo: "concat('Sale ', new.receipt_no)"
+          lines:
+            - { account: "1000", debit:  "new.total" }
+            - { account: "4000", credit: "new.total" }
+        - when: "new.status == 'paid' && old.status != 'paid' && new.payment_method != 'cash'"
+          do: post
+          memo: "concat('Sale ', new.receipt_no)"
+          lines:
+            - { account: "1100", debit:  "new.total" }
+            - { account: "4000", credit: "new.total" }
+        # Paid: the table is free for the next guests.
+        - when: "new.status == 'paid' && old.status != 'paid' && new.service == 'dine_in'"
+          do: update
+          table: dining_tables
+          where: "id == new.dining_table_id"
+          set:
+            status: "'free'"
+        - when: "new.status == 'void' && old.status != 'void' && new.service == 'dine_in'"
+          do: update
+          table: dining_tables
+          where: "id == new.dining_table_id"
+          set:
+            status: "'free'"
+        # A refund is the sale reversed, as a new entry: the journal is
+        # append-only.
+        - when: "new.status == 'refunded' && old.status == 'paid' && old.payment_method == 'cash'"
+          do: post
+          memo: "concat('Refund ', new.receipt_no)"
+          lines:
+            - { account: "4000", debit:  "old.total" }
+            - { account: "1000", credit: "old.total" }
+        - when: "new.status == 'refunded' && old.status == 'paid' && old.payment_method != 'cash'"
+          do: post
+          memo: "concat('Refund ', new.receipt_no)"
+          lines:
+            - { account: "4000", debit:  "old.total" }
+            - { account: "1100", credit: "old.total" }
+    print:
+      # To the kitchen, the moment the order is sent: what to make, for
+      # which table. No prices - the kitchen does not need them.
+      kitchen:
+        title: "Kitchen ticket"
+        paper: thermal_80
+        auto: create
+        blocks:
+          - { block: meta, fields: [receipt_no, service, dining_table, served_by, created_at] }
+          - { block: lines, columns: [product, quantity], amount: false }
+          - { block: notes, field: note }
+      # To the customer, when it is paid.
+      receipt:
+        title: "Receipt"
+        paper: thermal_80
+        auto: paid
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [receipt_no, created_at, dining_table, customer, payment_method] }
+          - { block: lines, columns: [product, quantity, price] }
+          - { block: totals, fields: [subtotal, total] }
+          - { block: code, of: receipt_no, format: qr }
+          - { block: terms, setting: receipt_footer }
     ui:
       icon: cash-register
       color: blue
       label: receipt_no
-      list: [receipt_no, created_at, service, dining_table, status, payment_method, customer, total, item_count, served_by]
+      list: [receipt_no, status, service, dining_table, total, served_by, created_at, payment_method, customer, item_count]
       search: [receipt_no, note]
       sort: created_at
       filters:
-        - { field: service,        type: select }
         - { field: status,         type: select }
+        - { field: service,        type: select }
         - { field: payment_method, type: select }
         - { field: dining_table,   type: select }
         - { field: created_at,     type: date_range }
+      # The cashier's question is "what is still to be paid?", so the list
+      # opens there.
+      views:
+        - { label: Open orders, filter: { status: open }, default: true }
+        - { label: Paid, filter: { status: paid } }
 
   order_items:
     columns:
@@ -537,6 +676,7 @@ tables:
         - guard: "new.quantity <= product.stock"
           error: "Not enough stock for this item"
 
+        # Stock leaves when the kitchen makes it - when it is ordered.
         - do: update
           table: products
           where: "id == new.product_id"
@@ -548,28 +688,17 @@ tables:
           to: { role: manager }
           level: warning
           title: "concat('Low stock: ', product.name)"
-          body:  "concat('Down to ', product.stock - new.quantity, ' after this sale.')"
+          body:  "concat('Down to ', product.stock - new.quantity, ' after this order.')"
           link: products
           link_id: "new.product_id"
 
-        - do: post
-          memo: "concat('Sold ', new.quantity, ' x ', product.name)"
-          lines:
-            - { account: "1000", debit:  "new.quantity * new.price" }
-            - { account: "4000", credit: "new.quantity * new.price" }
-
       on_delete:
+        # Taken off an open order: it goes back on the shelf.
         - do: update
           table: products
           where: "id == old.product_id"
           set:
             stock: "stock + old.quantity"
-
-        - do: post
-          memo: "concat('Reversed ', old.quantity, ' x ', product.name)"
-          lines:
-            - { account: "4000", debit:  "old.quantity * old.price" }
-            - { account: "1000", credit: "old.quantity * old.price" }
     ui:
       icon: list-details
       color: cyan

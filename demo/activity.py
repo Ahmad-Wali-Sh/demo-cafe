@@ -1,28 +1,32 @@
 #!/usr/bin/env python3
-"""Two weeks of a cafe, made through the API.
+"""Two weeks of a cafe, made through the API, by its staff.
 
 Run by /opt/ops/bin/app-deploy after a fresh database and before the
 snapshot the hourly reset restores:
 
     python3 demo/activity.py http://127.0.0.1:<port>
 
-Everything is written through the running API as the demo admin, so every
-action fires exactly as in real use: stock goes down per sale and up per
-delivery, each sale and expense posts to the ledger, low stock raises
-notifications, the audit log records it all.
+Everything is written through the running API, each step by the person
+whose job it is - waiters send orders, cashiers take payment, the manager
+refunds and cancels, the owner does the purchasing - signed in with their
+own seeded accounts (passwords read from app.yaml). So every action fires
+exactly as in real use: stock goes down per order, the sale posts when it
+is paid, tables fill and free, the audit log names who did what.
 
-The API stamps everything with "now", so the last step moves the sales and
-deliveries back across the past fourteen days, in one transaction: the
-orders, their lines, their journal entries and audit rows together, with
-receipt numbers renumbered per day (R-YYYYMMDD-NNNN) and the daily counters
-set to match. Expenses already carry their own dates; their journal entries
-are moved to them.
+The API stamps everything with "now", so the last step moves the orders and
+deliveries back across the past fourteen days, in one transaction: orders,
+lines, the journal entries their payment posted and their audit rows
+together, with receipt numbers renumbered per day (R-YYYYMMDD-NNNN) and the
+daily counters set to match. Expenses already carry their own dates; their
+journal entries are moved to them. The last hour's orders stay open, so the
+floor has occupied tables and the cashier has something to take.
 
 Deterministic: a fixed seed, so a rerun on a fresh database makes the same
 cafe.
 """
 import datetime as dt
 import json
+import yaml
 import os
 import random
 import subprocess
@@ -36,13 +40,25 @@ rng = random.Random(20260923)
 today = dt.date.today()
 
 # The session cookie is Secure (NODE_ENV=production), and a cookie jar will
-# not send a Secure cookie to http://127.0.0.1 - so it is carried by hand.
-session = {}
+# not send a Secure cookie to http://127.0.0.1 - so it is carried by hand,
+# one session per member of staff.
+sessions = {}
+current = {"who": "admin"}
+seeded = {r["username"]: r["password"] for r in yaml.safe_load(open(os.path.join(ROOT, "app.yaml")))["auth"]["seed"]}
+
+
+def as_(who):
+    """Act as `who` from here on, signing in the first time."""
+    current["who"] = who
+    if who not in sessions:
+        sessions[who] = {}
+        call("POST", "/auth/login", {"username": who, "password": seeded[who]})
 
 
 def call(method, path, body=None):
     data = json.dumps(body).encode() if body is not None else None
     headers = {"Content-Type": "application/json"}
+    session = sessions.setdefault(current["who"], {})
     if session:
         headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in session.items())
     req = urllib.request.Request(BASE + path, data=data, method=method, headers=headers)
@@ -54,7 +70,7 @@ def call(method, path, body=None):
             raw = r.read()
             return json.loads(raw) if raw else None
     except urllib.error.HTTPError as e:
-        raise SystemExit(f"{method} {path} -> {e.code}: {e.read().decode()[:300]}")
+        raise SystemExit(f"{current['who']}: {method} {path} -> {e.code}: {e.read().decode()[:300]}")
 
 
 def rows(path):
@@ -67,13 +83,14 @@ def day(offset, hh, mm):
 
 
 # ---- sign in and read the seeded masterfiles ---------------------------------
-call("POST", "/auth/login", {"username": "admin", "password": "admin$8"})
+as_("admin")
 products = {p["name"]: p for p in rows("/products")}
 customers = rows("/customers")
 tables = rows("/dining_tables")
 suppliers = {s["name"]: s["id"] for s in rows("/suppliers")}
 users = {u["username"]: u["id"] for u in rows("/users")}
-staff = [users["sara"], users["nasir"], users["jawad"]]
+staff = [users["sara"], users["nasir"], users["jawad"], users["farid"]]
+waiters, cashiers = ["nasir", "farid"], ["sara"]
 stock = {name: p["stock"] for name, p in products.items()}
 
 # ---- deliveries: (days ago, supplier, [(item, qty)], final status) -----------
@@ -97,24 +114,34 @@ for ago, supplier, lines, status in deliveries:
         call("POST", f"/purchase_orders/{po['id']}/transition", {"to": step})
     po_dates[po["id"]] = day(ago, 10, 15)
 
-# ---- sales: fourteen days, more on Thursday and Friday -----------------------
+# ---- orders: fourteen days, more on Thursday and Friday ----------------------
+# Dine-in orders are sent by a waiter and paid at the counter later;
+# takeaways are rung up and paid by the cashier at once. The last hour's
+# orders are still open: guests at their tables, not paid yet.
 popular = {"Espresso": 6, "Cappuccino": 5, "Latte": 5, "Green tea": 7, "Kahwa (pot)": 3, "Iced latte": 2,
            "Fresh orange juice": 2, "Doogh": 3, "Croissant": 4, "Cardamom cake": 2, "Kulcha": 4,
            "Omelette and naan": 3, "Cheese and honey plate": 1, "Bolani": 3, "Samosa (3)": 1}
 names = list(popular)
 weights = [popular[n] for n in names]
 order_dates = {}
+paid_orders = []
+now = dt.datetime.now()
+open_after = now - dt.timedelta(minutes=70)
+busy_tables = set()
 for ago in range(13, -1, -1):
     d = today - dt.timedelta(days=ago)
     count = rng.randint(9, 13) + (5 if d.weekday() in (3, 4) else 0)   # Thu/Fri
     last_hour = 20
     if ago == 0:                    # today is still going: nothing after now
-        last_hour = dt.datetime.now().hour - 1
+        last_hour = now.hour
         count = min(count, max(0, (last_hour - 6) * 2))
     if last_hour < 7:
         continue
     times = sorted((rng.randint(7, last_hour), rng.randrange(0, 60, 5)) for _ in range(count))
     for hh, mm in times:
+        sent = dt.datetime.combine(d, dt.time(hh, mm))
+        if sent > now:
+            continue
         picks = {}
         for _ in range(rng.choice([1, 1, 2, 2, 2, 3, 4])):
             n = rng.choices(names, weights)[0]
@@ -122,25 +149,42 @@ for ago in range(13, -1, -1):
         picks = {n: q for n, q in picks.items() if stock[n] - q >= 2}
         if not picks:
             continue
-        dine_in = rng.random() < 0.65
+        still_open = sent >= open_after
+        free = [t for t in tables if t["id"] not in busy_tables]
+        dine_in = rng.random() < 0.65 and (not still_open or free)
         body = {
             "service": "dine_in" if dine_in else "takeaway",
-            "payment_method": rng.choices(["cash", "card", "mobile"], [70, 15, 15])[0],
-            "served_by_id": rng.choice(staff),
             "order_items": [{"product_id": products[n]["id"], "quantity": q, "price": products[n]["price"]} for n, q in picks.items()],
         }
         if dine_in:
-            body["dining_table_id"] = rng.choice(tables)["id"]
+            table = rng.choice(free if still_open else tables)
+            body["dining_table_id"] = table["id"]
+            if still_open:
+                busy_tables.add(table["id"])
         if rng.random() < 0.3:
             body["customer_id"] = rng.choice(customers)["id"]
+        as_(rng.choice(waiters) if dine_in else rng.choice(cashiers))
         o = call("POST", "/orders", body)
         for n, q in picks.items():
             stock[n] -= q
-        order_dates[o["id"]] = day(ago, hh, mm)
+        order_dates[o["id"]] = sent.strftime("%Y-%m-%d %H:%M:%S")
+        if not still_open:
+            as_(rng.choice(cashiers))
+            method = rng.choices(["cash", "card", "mobile"], [70, 15, 15])[0]
+            call("POST", f"/orders/{o['id']}/transition", {"to": "paid", "values": {"payment_method": method}})
+            paid_orders.append(o["id"])
 
-# One refund, the way it happens: a manager reverses a paid order.
-refunded = sorted(order_dates)[len(order_dates) // 3]
+# A refund and a cancelled order, the way they happen: by the manager.
+as_("jawad")
+refunded = paid_orders[len(paid_orders) // 3]
 call("POST", f"/orders/{refunded}/transition", {"to": "refunded"})
+as_("farid")
+spoiled = call("POST", "/orders", {"service": "takeaway", "note": "Customer left before it was ready",
+                                   "order_items": [{"product_id": products["Latte"]["id"], "quantity": 1, "price": products["Latte"]["price"]}]})
+order_dates[spoiled["id"]] = (now - dt.timedelta(days=4, hours=2)).strftime("%Y-%m-%d %H:%M:%S")
+as_("jawad")
+call("POST", f"/orders/{spoiled['id']}/transition", {"to": "void"})
+as_("admin")
 
 # ---- expenses, on their own dates --------------------------------------------
 first = today.replace(day=1)
@@ -177,7 +221,7 @@ for off, hh, party, status, table in [(-6, 19, 4, "seated", "T5"), (-3, 20, 2, "
                                    "dining_table_id": next(t["id"] for t in tables if t["name"] == table)})
 
 # ---- shifts: this week and next ------------------------------------------------
-rota = [("sara", "counter", 7, 15), ("nasir", "floor", 13, 21), ("jawad", "floor", 10, 18)]
+rota = [("sara", "counter", 7, 15), ("nasir", "floor", 7, 15), ("farid", "floor", 13, 21), ("jawad", "counter", 10, 18)]
 for off in range(-3, 8):
     for who, station, start, end in rota:
         if (off + len(who)) % 7 == 0:       # a day off each
@@ -210,10 +254,14 @@ INSERT INTO p_when VALUES {values(po_dates)};
 
 UPDATE orders o SET created_at = w.at, updated_at = w.at FROM o_when w WHERE o.id = w.id;
 UPDATE order_items l SET created_at = w.at, updated_at = w.at FROM o_when w WHERE l.order_id = w.id;
-UPDATE journal_entries e SET entry_date = left(w.at, 10), created_at = w.at
-  FROM order_items l JOIN o_when w ON w.id = l.order_id
-  WHERE e.source_table = 'order_items' AND e.source_id = l.id;
-UPDATE audit_log a SET created_at = w.at FROM o_when w WHERE a.table_name = 'orders' AND a.row_id = w.id AND a.event = 'create';
+-- Paid about twenty-five minutes after it was sent; the sale (and any
+-- refund) posted then.
+UPDATE journal_entries e SET entry_date = left(w.at, 10),
+       created_at = to_char(w.at::timestamp + interval '25 minutes', 'YYYY-MM-DD HH24:MI:SS')
+  FROM o_when w WHERE e.source_table = 'orders' AND e.source_id = w.id;
+UPDATE audit_log a SET created_at = CASE WHEN a.event = 'create' THEN w.at
+       ELSE to_char(w.at::timestamp + interval '25 minutes', 'YYYY-MM-DD HH24:MI:SS') END
+  FROM o_when w WHERE a.table_name = 'orders' AND a.row_id = w.id;
 UPDATE audit_log a SET created_at = w.at FROM order_items l JOIN o_when w ON w.id = l.order_id
   WHERE a.table_name = 'order_items' AND a.row_id = l.id;
 
@@ -245,4 +293,5 @@ subprocess.run(["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "--dbname", url], i
                check=True, stdout=subprocess.DEVNULL)
 
 print(f"demo activity: {len(po_dates)} purchase orders, {len(order_dates)} orders over 14 days "
-      f"(1 refunded), {len(expenses)} expenses, reservations, shifts and repairs")
+      f"({len(order_dates) - len(paid_orders) - 1} open, 1 refunded, 1 cancelled), {len(expenses)} expenses, "
+      f"reservations, shifts and repairs")
