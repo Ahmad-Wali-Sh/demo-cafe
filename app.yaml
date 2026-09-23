@@ -1,0 +1,132 @@
+# The smallest complete demo app: an appointment book for a small
+# practice - clients, services, and appointments on a calendar that move
+# from booked to done. Copy this file to start a new demo and replace the
+# tables; the top of it (database, features, auth, roles) is the part every
+# demo shares.
+#
+#   appgen validate -f app.yaml
+#   appgen generate -f app.yaml -o generated --target linux
+#
+# What makes it a demo rather than an app somebody is sold:
+#   - database: postgres     it runs on a server, reset from a snapshot
+#   - features.demo: true    the shared seeded logins cannot be changed
+#   - no features.license    a public demo has no machine to activate
+#   - seeded logins          quoted, because `$` breaks shells and YAML tools
+
+app: cafe
+database: postgres
+
+features:
+  auth: true
+  permissions: true
+  demo: true
+
+theme:
+  primary: "#0E7490"
+  radius: md
+  mode: light
+  font: inter
+
+ui:
+  nav: side
+  style: modern
+  groups:
+    - label: Diary
+      icon: calendar
+      links: [dashboard]
+      tables: [appointments, clients]
+    - label: Setup
+      icon: settings
+      collapsed: true
+      tables: [services]
+      links: [reports, settings]
+
+auth:
+  table: users
+  identity: username
+  password_field: password
+  seed:
+    - { username: admin, password: "admin$8", role: admin, name: Owner }
+    - { username: desk,  password: "desk$8",  role: desk,  name: Front Desk }
+
+roles:
+  admin:
+    tables: "*"
+  desk:
+    tables:
+      appointments: { create: true, read: true, update: true, delete: false }
+      clients:      { create: true, read: true, update: true, delete: false }
+      services:     { read: true }
+
+tables:
+  clients:
+    columns:
+      name:  { type: string, required: true }
+      phone: { type: string, required: true, unique: true }
+    ui:
+      icon: user
+      label: name
+      list: [name, phone]
+      search: [name, phone]
+      sort: name
+    seed:
+      - { name: Sara Ahmadi, phone: "0700 100 200" }
+      - { name: Omid Sultani, phone: "0700 300 400" }
+
+  services:
+    columns:
+      name:    { type: string, required: true, unique: true }
+      minutes: { type: int, required: true, min: 5, default: 30 }
+      price:   { type: decimal, required: true, min: 0 }
+    ui:
+      icon: list-check
+      label: name
+      list: [name, minutes, price]
+      sort: name
+    seed:
+      - { name: Consultation, minutes: 30, price: 500 }
+      - { name: Follow-up, minutes: 15, price: 250 }
+
+  appointments:
+    page: calendar
+    calendar:
+      date_field: starts_at
+      title: client
+      color_field: status
+    columns:
+      starts_at: { type: datetime, required: true, default: now }
+      status:    { type: enum, values: [booked, arrived, done, no_show], default: booked }
+      notes:     { type: text }
+    relations:
+      client:  { type: belongs_to, table: clients }
+      service: { type: belongs_to, table: services }
+    workflow:
+      field: status
+      transitions:
+        - { from: booked,  to: arrived, label: "Arrived" }
+        - { from: arrived, to: done,    label: "Done", icon: check }
+        - { from: booked,  to: no_show, label: "Did not come", color: red }
+    ui:
+      icon: calendar-event
+      form: [client, service, starts_at]
+      list: [starts_at, client, service, status]
+      sort: starts_at
+      filters:
+        - { field: status, type: select }
+    seed:
+      - { client_id: 1, service_id: 1, starts_at: "2026-09-21 09:00:00", status: done }
+      - { client_id: 2, service_id: 2, starts_at: "2026-09-23 10:30:00", status: booked }
+
+reports:
+  by_service:
+    title: Appointments by service
+    table: appointments
+    group_by: { field: service.name }
+    metrics:
+      - { label: Appointments, expr: "count()" }
+    chart: { type: bar, x: bucket, y: [Appointments] }
+
+dashboard:
+  cards:
+    - { label: Appointments, report: by_service, metric: Appointments, agg: sum, icon: calendar-event, color: cyan }
+  charts: [by_service]

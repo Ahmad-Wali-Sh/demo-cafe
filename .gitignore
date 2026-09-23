@@ -1,0 +1,8 @@
+# Secrets: DATABASE_URL and JWT_SECRET. generated/data/.env is a symlink here.
+.env
+# The demo reset's snapshot (bin/app-reset --snapshot): data, not source.
+.demo/
+# Runtime state and build output inside generated/ (it has its own .gitignore too).
+generated/data/
+node_modules/
+generated/web/dist/
