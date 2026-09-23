@@ -116,63 +116,63 @@ for ago, supplier, lines, status in deliveries:
 
 # ---- orders: fourteen days, more on Thursday and Friday ----------------------
 # Dine-in orders are sent by a waiter and paid at the counter later;
-# takeaways are rung up and paid by the cashier at once. The last hour's
-# orders are still open: guests at their tables, not paid yet.
+# takeaways are rung up and paid by the cashier at once. The day is planned
+# first, so the end of it can be left the way a cafe looks mid-service:
+# the last three dine-in orders still open at their tables, and one
+# takeaway waiting at the counter - whatever time the snapshot is taken.
 popular = {"Espresso": 6, "Cappuccino": 5, "Latte": 5, "Green tea": 7, "Kahwa (pot)": 3, "Iced latte": 2,
            "Fresh orange juice": 2, "Doogh": 3, "Croissant": 4, "Cardamom cake": 2, "Kulcha": 4,
            "Omelette and naan": 3, "Cheese and honey plate": 1, "Bolani": 3, "Samosa (3)": 1}
 names = list(popular)
 weights = [popular[n] for n in names]
-order_dates = {}
-paid_orders = []
 now = dt.datetime.now()
-open_after = now - dt.timedelta(minutes=70)
-busy_tables = set()
+plan = []
 for ago in range(13, -1, -1):
     d = today - dt.timedelta(days=ago)
     count = rng.randint(9, 13) + (5 if d.weekday() in (3, 4) else 0)   # Thu/Fri
-    last_hour = 20
-    if ago == 0:                    # today is still going: nothing after now
-        last_hour = now.hour
-        count = min(count, max(0, (last_hour - 6) * 2))
-    if last_hour < 7:
-        continue
-    times = sorted((rng.randint(7, last_hour), rng.randrange(0, 60, 5)) for _ in range(count))
-    for hh, mm in times:
-        sent = dt.datetime.combine(d, dt.time(hh, mm))
+    last_hour = 20 if ago else max(7, now.hour)
+    for _ in range(count):
+        sent = dt.datetime.combine(d, dt.time(rng.randint(7, last_hour), rng.randrange(0, 60, 5)))
         if sent > now:
-            continue
+            sent = now - dt.timedelta(minutes=rng.randint(5, 50))
         picks = {}
         for _ in range(rng.choice([1, 1, 2, 2, 2, 3, 4])):
             n = rng.choices(names, weights)[0]
             picks[n] = picks.get(n, 0) + rng.choice([1, 1, 1, 2])
-        picks = {n: q for n, q in picks.items() if stock[n] - q >= 2}
-        if not picks:
-            continue
-        still_open = sent >= open_after
-        free = [t for t in tables if t["id"] not in busy_tables]
-        dine_in = rng.random() < 0.65 and (not still_open or free)
-        body = {
-            "service": "dine_in" if dine_in else "takeaway",
-            "order_items": [{"product_id": products[n]["id"], "quantity": q, "price": products[n]["price"]} for n, q in picks.items()],
-        }
-        if dine_in:
-            table = rng.choice(free if still_open else tables)
-            body["dining_table_id"] = table["id"]
-            if still_open:
-                busy_tables.add(table["id"])
-        if rng.random() < 0.3:
-            body["customer_id"] = rng.choice(customers)["id"]
-        as_(rng.choice(waiters) if dine_in else rng.choice(cashiers))
-        o = call("POST", "/orders", body)
-        for n, q in picks.items():
-            stock[n] -= q
-        order_dates[o["id"]] = sent.strftime("%Y-%m-%d %H:%M:%S")
-        if not still_open:
-            as_(rng.choice(cashiers))
-            method = rng.choices(["cash", "card", "mobile"], [70, 15, 15])[0]
-            call("POST", f"/orders/{o['id']}/transition", {"to": "paid", "values": {"payment_method": method}})
-            paid_orders.append(o["id"])
+        plan.append({"sent": sent, "picks": picks, "dine_in": rng.random() < 0.65,
+                     "customer": rng.choice(customers)["id"] if rng.random() < 0.3 else None})
+plan.sort(key=lambda o: o["sent"])
+dine_in_at = [i for i, o in enumerate(plan) if o["dine_in"]]
+takeaway_at = [i for i, o in enumerate(plan) if not o["dine_in"]]
+still_open = set(dine_in_at[-3:]) | set(takeaway_at[-1:])
+open_tables = rng.sample([t["id"] for t in tables], 3)
+
+order_dates = {}
+paid_orders = []
+for i, o in enumerate(plan):
+    picks = {n: q for n, q in o["picks"].items() if stock[n] - q >= 2}
+    if not picks:
+        continue
+    body = {
+        "service": "dine_in" if o["dine_in"] else "takeaway",
+        "order_items": [{"product_id": products[n]["id"], "quantity": q, "price": products[n]["price"]} for n, q in picks.items()],
+    }
+    if o["dine_in"]:
+        # The open ones get the three tables nobody else sits at later.
+        body["dining_table_id"] = open_tables.pop() if i in still_open else rng.choice(
+            [t["id"] for t in tables if t["id"] not in open_tables])
+    if o["customer"]:
+        body["customer_id"] = o["customer"]
+    as_(rng.choice(waiters) if o["dine_in"] else rng.choice(cashiers))
+    created = call("POST", "/orders", body)
+    for n, q in picks.items():
+        stock[n] -= q
+    order_dates[created["id"]] = o["sent"].strftime("%Y-%m-%d %H:%M:%S")
+    if i not in still_open:
+        as_(rng.choice(cashiers))
+        method = rng.choices(["cash", "card", "mobile"], [70, 15, 15])[0]
+        call("POST", f"/orders/{created['id']}/transition", {"to": "paid", "values": {"payment_method": method}})
+        paid_orders.append(created["id"])
 
 # A refund and a cancelled order, the way they happen: by the manager.
 as_("jawad")
