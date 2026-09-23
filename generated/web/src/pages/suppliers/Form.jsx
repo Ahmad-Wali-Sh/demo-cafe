@@ -147,7 +147,13 @@ function SuppliersFormInner({ initial, record, isNew, id, navigate, queryClient,
   const canDelete = user?.permissions?.suppliers?.delete !== 'false';
   const canUpdate = user?.permissions?.suppliers?.update !== 'false';
 
+  // Set by "Save & new" just before it submits: after saving, the form
+  // empties itself for the next record instead of going back to the list.
+  const andNew = useRef(false);
+
   async function handleSubmit(values) {
+    const startNext = andNew.current;
+    andNew.current = false;
     setSaving(true);
     setFormError(null);
     try {
@@ -158,9 +164,16 @@ function SuppliersFormInner({ initial, record, isNew, id, navigate, queryClient,
       notifications.show({
         color: 'teal',
         message: isNew
-          ? t('ui.record_created', '{record} created', { record: t("suppliers", "Supplier") })
+          ? t('ui.record_created', '{record} created', { record: t("record.suppliers", "Supplier") })
           : t('ui.saved', 'Saved'),
       });
+      if (startNext) {
+        form.setValues(initial);
+        form.resetDirty(initial);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setTimeout(() => document.querySelector('form input:not([type=hidden]):not([disabled])')?.focus(), 50);
+        return;
+      }
       leave(saved);
     } catch (err) {
       // Without this the request just fails silently: an action guard
@@ -182,7 +195,7 @@ function SuppliersFormInner({ initial, record, isNew, id, navigate, queryClient,
       notifications.show({
         color: 'teal',
         message: t('ui.record_deleted', '{record} deleted', {
-          record: t("suppliers", "Supplier"),
+          record: t("record.suppliers", "Supplier"),
         }),
       });
       leave(null);
@@ -202,10 +215,10 @@ function SuppliersFormInner({ initial, record, isNew, id, navigate, queryClient,
   // glued to a table name: Persian puts them the other way round, and a
   // translator who is handed the halves cannot fix that.
   const newHeading = t('ui.new_record', 'New {record}', {
-    record: t("suppliers", "Supplier"),
+    record: t("record.suppliers", "Supplier"),
   });
   const numberedHeading = t('ui.record_number', '{record} #{id}', {
-    record: t("suppliers", "Supplier"),
+    record: t("record.suppliers", "Supplier"),
     id,
   });
   const heading = isNew ? newHeading : String(record?.name ?? numberedHeading);
@@ -306,6 +319,20 @@ function SuppliersFormInner({ initial, record, isNew, id, navigate, queryClient,
               >
                 {t('ui.save', 'Save')}
               </Button>
+              {isNew && !embedded && (
+                <Button
+                  type="button"
+                  variant="light"
+                  loading={saving}
+                  leftSection={<IconPlus size={16} />}
+                  onClick={() => {
+                    andNew.current = true;
+                    form.onSubmit(handleSubmit)();
+                  }}
+                >
+                  {t('ui.save_and_new', 'Save & new')}
+                </Button>
+              )}
               <Button
                 {...(embedded
                   ? { onClick: () => leave(null) }
@@ -338,7 +365,7 @@ function SuppliersFormInner({ initial, record, isNew, id, navigate, queryClient,
       <Modal
         opened={confirmOpen}
         onClose={() => setConfirmOpen(false)}
-        title={t('ui.delete_record_confirm', 'Delete this {record}?', { record: t("suppliers", "Supplier") })}
+        title={t('ui.delete_record_confirm', 'Delete this {record}?', { record: t("record.suppliers", "Supplier") })}
         centered
       >
         <Stack gap="md">
@@ -355,6 +382,12 @@ function SuppliersFormInner({ initial, record, isNew, id, navigate, queryClient,
           </Group>
         </Stack>
       </Modal>
+
+      {!isNew && <LedgerEntriesSection parentId={id} />}
+
+      {!isNew && <PurchaseOrdersSection parentId={id} />}
+
+      {!isNew && <SupplierPaymentsSection parentId={id} />}
 
       {/* @custom:start(page) */}
       {/* Extra content for this page goes here; preserved on regeneration. */}
@@ -396,7 +429,7 @@ function RelationSelect({ table, labelKey, label, required, value, error, onChan
   const manageable = canManage(table, user?.permissions);
 
   return (
-    <Group gap={4} align="flex-end" wrap="nowrap">
+    <Group gap={4} align="flex-end" wrap="nowrap" style={{ alignSelf: 'start' }}>
       <LookupSelect
         label={label}
         required={required}
@@ -414,3 +447,500 @@ function RelationSelect({ table, labelKey, label, required, value, error, onChan
   );
 }
 
+
+function LedgerEntriesSection({ parentId }) {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const [adding, setAdding] = useState(false);
+  const [rowError, setRowError] = useState(null);
+
+  const { data: rows, isLoading } = useQuery({
+    queryKey: ["suppliers", parentId, "ledger_entries"],
+    queryFn: () => apiGet(`/suppliers/${parentId}/ledger_entries`),
+  });
+
+  const addForm = useForm({
+    initialValues: {
+      entry_date: '',
+      doc_type: '',
+      doc_no: '',
+      memo: '',
+      debit: '',
+      credit: '',
+    },
+  });
+
+  function refresh() {
+    queryClient.invalidateQueries({ queryKey: ["suppliers", parentId, "ledger_entries"] });
+    queryClient.invalidateQueries({ queryKey: ["suppliers"] });
+  }
+
+  async function handleAdd(values) {
+    setAdding(true);
+    setRowError(null);
+    try {
+      await apiPost('/supplier_ledger', { ...values, supplier_id: Number(parentId) });
+      refresh();
+      addForm.reset();
+    } catch (err) {
+      setRowError(err.message);
+      notifications.show({ color: 'red', title: t('ui.could_not_add', 'Could not add'), message: err.message });
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function handleRemove(rowId) {
+    setRowError(null);
+    try {
+      await apiDelete(`/supplier_ledger/${rowId}`);
+      refresh();
+    } catch (err) {
+      setRowError(err.message);
+      notifications.show({ color: 'red', title: t('ui.could_not_remove', 'Could not remove'), message: err.message });
+    }
+  }
+
+  return (
+    <Card {...styleTokens.surface}>
+      <Group justify="space-between" mb="sm">
+        <Title order={5}>{t("suppliers.ledger_entries", "Ledger Entries")}</Title>
+        <Text size="sm" c="dimmed">
+          {(rows ?? []).length} {(rows ?? []).length === 1 ? 'row' : 'rows'}
+        </Text>
+      </Group>
+
+      {rowError && (
+        <Alert color="red" mb="sm" withCloseButton onClose={() => setRowError(null)}>
+          {rowError}
+        </Alert>
+      )}
+
+      <Table.ScrollContainer minWidth={560}>
+        <Table {...styleTokens.table}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("supplier_ledger.entry_date", "Entry Date")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("supplier_ledger.doc_type", "Doc Type")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("supplier_ledger.doc_no", "Doc No")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("supplier_ledger.memo", "Memo")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("supplier_ledger.debit", "Debit")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("supplier_ledger.credit", "Credit")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("supplier_ledger.net_amount", "Net Amount")}</Table.Th>
+              <Table.Th w={60} />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {isLoading ? (
+              <Table.Tr>
+                <Table.Td colSpan={ 7 + 1}>
+                  <Text size="sm" c="dimmed">{t('ui.loading', 'Loading')}</Text>
+                </Table.Td>
+              </Table.Tr>
+            ) : (rows ?? []).length === 0 ? (
+              <Table.Tr>
+                <Table.Td colSpan={ 7 + 1}>
+                  <Text size="sm" c="dimmed">{t('ui.nothing_yet', 'Nothing here yet')}</Text>
+                </Table.Td>
+              </Table.Tr>
+            ) : (
+              (rows ?? []).map((row) => (
+                <Table.Tr key={row.id}>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["entry_date"], "date")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["doc_type"], "enum")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["doc_no"], "string")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["memo"], "string")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["debit"], "decimal")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["credit"], "decimal")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["net_amount"], "decimal")}
+                  </Table.Td>
+                  <Table.Td>
+                    <Button
+                      size="compact-xs"
+                      color="red"
+                      variant="subtle"
+                      onClick={() => handleRemove(row.id)}
+                    >
+                      <IconX size={14} />
+                    </Button>
+                  </Table.Td>
+                </Table.Tr>
+              ))
+            )}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+
+      <Divider my="sm" />
+
+      <form onSubmit={addForm.onSubmit(handleAdd)}>
+        <Group align="flex-end" gap="sm" wrap="wrap">
+          <DateField
+            label={t("supplier_ledger.entry_date", "Entry Date")}
+            required={ true }
+            value={addForm.values.entry_date}
+            onChange={(v) => addForm.setFieldValue("entry_date", v)}
+          />
+          <Select
+            label={t("supplier_ledger.doc_type", "Doc Type")}
+            required={ true }
+            data={["purchase", "purchase_reversal", "payment", "payment_reversal", "adjustment"]}
+            {...addForm.getInputProps("doc_type")}
+          />
+          <TextInput label={t("supplier_ledger.doc_no", "Doc No")} required={ false } {...addForm.getInputProps("doc_no")} />
+          <TextInput label={t("supplier_ledger.memo", "Memo")} required={ false } {...addForm.getInputProps("memo")} />
+          <NumberInput
+            label={t("supplier_ledger.debit", "Debit")}
+            required={ false }
+            decimalScale={2}
+            fixedDecimalScale
+            w={130}
+            {...addForm.getInputProps("debit")}
+          />
+          <NumberInput
+            label={t("supplier_ledger.credit", "Credit")}
+            required={ false }
+            decimalScale={2}
+            fixedDecimalScale
+            w={130}
+            {...addForm.getInputProps("credit")}
+          />
+          <Button type="submit" loading={adding} leftSection={<IconPlus size={16} />}>
+            {t('ui.add', 'Add')}
+          </Button>
+        </Group>
+      </form>
+    </Card>
+  );
+}
+
+function PurchaseOrdersSection({ parentId }) {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const [adding, setAdding] = useState(false);
+  const [rowError, setRowError] = useState(null);
+
+  const { data: rows, isLoading } = useQuery({
+    queryKey: ["suppliers", parentId, "purchase_orders"],
+    queryFn: () => apiGet(`/suppliers/${parentId}/purchase_orders`),
+  });
+
+  const addForm = useForm({
+    initialValues: {
+      status: '',
+      expected_on: '',
+      note: '',
+    },
+  });
+
+  function refresh() {
+    queryClient.invalidateQueries({ queryKey: ["suppliers", parentId, "purchase_orders"] });
+    queryClient.invalidateQueries({ queryKey: ["suppliers"] });
+  }
+
+  async function handleAdd(values) {
+    setAdding(true);
+    setRowError(null);
+    try {
+      await apiPost('/purchase_orders', { ...values, supplier_id: Number(parentId) });
+      refresh();
+      addForm.reset();
+    } catch (err) {
+      setRowError(err.message);
+      notifications.show({ color: 'red', title: t('ui.could_not_add', 'Could not add'), message: err.message });
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function handleRemove(rowId) {
+    setRowError(null);
+    try {
+      await apiDelete(`/purchase_orders/${rowId}`);
+      refresh();
+    } catch (err) {
+      setRowError(err.message);
+      notifications.show({ color: 'red', title: t('ui.could_not_remove', 'Could not remove'), message: err.message });
+    }
+  }
+
+  return (
+    <Card {...styleTokens.surface}>
+      <Group justify="space-between" mb="sm">
+        <Title order={5}>{t("suppliers.purchase_orders", "Purchase Orders")}</Title>
+        <Text size="sm" c="dimmed">
+          {(rows ?? []).length} {(rows ?? []).length === 1 ? 'row' : 'rows'}
+        </Text>
+      </Group>
+
+      {rowError && (
+        <Alert color="red" mb="sm" withCloseButton onClose={() => setRowError(null)}>
+          {rowError}
+        </Alert>
+      )}
+
+      <Table.ScrollContainer minWidth={560}>
+        <Table {...styleTokens.table}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("purchase_orders.po_no", "Po No")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("purchase_orders.status", "Status")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("purchase_orders.expected_on", "Expected On")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("purchase_orders.total", "Total")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("purchase_orders.line_count", "Line Count")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("ui.created_at", "Created At")}</Table.Th>
+              <Table.Th w={60} />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {isLoading ? (
+              <Table.Tr>
+                <Table.Td colSpan={ 6 + 1}>
+                  <Text size="sm" c="dimmed">{t('ui.loading', 'Loading')}</Text>
+                </Table.Td>
+              </Table.Tr>
+            ) : (rows ?? []).length === 0 ? (
+              <Table.Tr>
+                <Table.Td colSpan={ 6 + 1}>
+                  <Text size="sm" c="dimmed">{t('ui.nothing_yet', 'Nothing here yet')}</Text>
+                </Table.Td>
+              </Table.Tr>
+            ) : (
+              (rows ?? []).map((row) => (
+                <Table.Tr key={row.id}>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["po_no"], "sequence")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["status"], "enum")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["expected_on"], "date")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["total"], "decimal")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["line_count"], "int")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["created_at"], "datetime")}
+                  </Table.Td>
+                  <Table.Td>
+                    <Button
+                      size="compact-xs"
+                      color="red"
+                      variant="subtle"
+                      onClick={() => handleRemove(row.id)}
+                    >
+                      <IconX size={14} />
+                    </Button>
+                  </Table.Td>
+                </Table.Tr>
+              ))
+            )}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+
+      <Divider my="sm" />
+
+      <form onSubmit={addForm.onSubmit(handleAdd)}>
+        <Group align="flex-end" gap="sm" wrap="wrap">
+          <Select
+            label={t("purchase_orders.status", "Status")}
+            required={ true }
+            data={["draft", "ordered", "received", "cancelled"]}
+            {...addForm.getInputProps("status")}
+          />
+          <DateField
+            label={t("purchase_orders.expected_on", "Expected On")}
+            required={ false }
+            value={addForm.values.expected_on}
+            onChange={(v) => addForm.setFieldValue("expected_on", v)}
+          />
+          <TextInput label={t("purchase_orders.note", "Note")} required={ false } {...addForm.getInputProps("note")} />
+          <Button type="submit" loading={adding} leftSection={<IconPlus size={16} />}>
+            {t('ui.add', 'Add')}
+          </Button>
+        </Group>
+      </form>
+    </Card>
+  );
+}
+
+function SupplierPaymentsSection({ parentId }) {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const [adding, setAdding] = useState(false);
+  const [rowError, setRowError] = useState(null);
+
+  const { data: rows, isLoading } = useQuery({
+    queryKey: ["suppliers", parentId, "supplier_payments"],
+    queryFn: () => apiGet(`/suppliers/${parentId}/supplier_payments`),
+  });
+
+  const addForm = useForm({
+    initialValues: {
+      amount: '',
+      cash_box_id: null,
+      payment_date: '',
+      note: '',
+    },
+  });
+
+  function refresh() {
+    queryClient.invalidateQueries({ queryKey: ["suppliers", parentId, "supplier_payments"] });
+    queryClient.invalidateQueries({ queryKey: ["suppliers"] });
+  }
+
+  async function handleAdd(values) {
+    setAdding(true);
+    setRowError(null);
+    try {
+      await apiPost('/supplier_payments', { ...values, supplier_id: Number(parentId) });
+      refresh();
+      addForm.reset();
+    } catch (err) {
+      setRowError(err.message);
+      notifications.show({ color: 'red', title: t('ui.could_not_add', 'Could not add'), message: err.message });
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function handleRemove(rowId) {
+    setRowError(null);
+    try {
+      await apiDelete(`/supplier_payments/${rowId}`);
+      refresh();
+    } catch (err) {
+      setRowError(err.message);
+      notifications.show({ color: 'red', title: t('ui.could_not_remove', 'Could not remove'), message: err.message });
+    }
+  }
+
+  return (
+    <Card {...styleTokens.surface}>
+      <Group justify="space-between" mb="sm">
+        <Title order={5}>{t("suppliers.supplier_payments", "Supplier Payments")}</Title>
+        <Text size="sm" c="dimmed">
+          {(rows ?? []).length} {(rows ?? []).length === 1 ? 'row' : 'rows'}
+        </Text>
+      </Group>
+
+      {rowError && (
+        <Alert color="red" mb="sm" withCloseButton onClose={() => setRowError(null)}>
+          {rowError}
+        </Alert>
+      )}
+
+      <Table.ScrollContainer minWidth={560}>
+        <Table {...styleTokens.table}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("supplier_payments.payment_no", "Payment No")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("supplier_payments.payment_date", "Payment Date")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("supplier_payments.amount", "Amount")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("supplier_payments.cash_box", "Cash Box")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("supplier_payments.note", "Note")}</Table.Th>
+              <Table.Th w={60} />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {isLoading ? (
+              <Table.Tr>
+                <Table.Td colSpan={ 5 + 1}>
+                  <Text size="sm" c="dimmed">{t('ui.loading', 'Loading')}</Text>
+                </Table.Td>
+              </Table.Tr>
+            ) : (rows ?? []).length === 0 ? (
+              <Table.Tr>
+                <Table.Td colSpan={ 5 + 1}>
+                  <Text size="sm" c="dimmed">{t('ui.nothing_yet', 'Nothing here yet')}</Text>
+                </Table.Td>
+              </Table.Tr>
+            ) : (
+              (rows ?? []).map((row) => (
+                <Table.Tr key={row.id}>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["payment_no"], "sequence")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["payment_date"], "date")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["amount"], "decimal")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["cash_box_label"], "string")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["note"], "string")}
+                  </Table.Td>
+                  <Table.Td>
+                    <Button
+                      size="compact-xs"
+                      color="red"
+                      variant="subtle"
+                      onClick={() => handleRemove(row.id)}
+                    >
+                      <IconX size={14} />
+                    </Button>
+                  </Table.Td>
+                </Table.Tr>
+              ))
+            )}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+
+      <Divider my="sm" />
+
+      <form onSubmit={addForm.onSubmit(handleAdd)}>
+        <Group align="flex-end" gap="sm" wrap="wrap">
+          <NumberInput
+            label={t("supplier_payments.amount", "Amount")}
+            required={ true }
+            decimalScale={2}
+            fixedDecimalScale
+            min={ 0 }
+            w={130}
+            {...addForm.getInputProps("amount")}
+          />
+          <RelationSelect
+            table="cash_boxes"
+            labelKey="name"
+            label={t("supplier_payments.cash_box", "Cash Box")}
+            required={ false }
+            value={addForm.values.cash_box_id}
+            onChange={(v) => addForm.setFieldValue("cash_box_id", v)}
+          />
+          <DateField
+            label={t("supplier_payments.payment_date", "Payment Date")}
+            required={ true }
+            value={addForm.values.payment_date}
+            onChange={(v) => addForm.setFieldValue("payment_date", v)}
+          />
+          <TextInput label={t("supplier_payments.note", "Note")} required={ false } {...addForm.getInputProps("note")} />
+          <Button type="submit" loading={adding} leftSection={<IconPlus size={16} />}>
+            {t('ui.add', 'Add')}
+          </Button>
+        </Group>
+      </form>
+    </Card>
+  );
+}

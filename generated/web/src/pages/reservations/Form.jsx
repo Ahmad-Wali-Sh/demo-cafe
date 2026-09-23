@@ -161,7 +161,13 @@ function ReservationsFormInner({ initial, record, isNew, id, navigate, queryClie
   const canDelete = user?.permissions?.reservations?.delete !== 'false';
   const canUpdate = user?.permissions?.reservations?.update !== 'false';
 
+  // Set by "Save & new" just before it submits: after saving, the form
+  // empties itself for the next record instead of going back to the list.
+  const andNew = useRef(false);
+
   async function handleSubmit(values) {
+    const startNext = andNew.current;
+    andNew.current = false;
     setSaving(true);
     setFormError(null);
     try {
@@ -172,9 +178,16 @@ function ReservationsFormInner({ initial, record, isNew, id, navigate, queryClie
       notifications.show({
         color: 'teal',
         message: isNew
-          ? t('ui.record_created', '{record} created', { record: t("reservations", "Reservation") })
+          ? t('ui.record_created', '{record} created', { record: t("record.reservations", "Reservation") })
           : t('ui.saved', 'Saved'),
       });
+      if (startNext) {
+        form.setValues(initial);
+        form.resetDirty(initial);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setTimeout(() => document.querySelector('form input:not([type=hidden]):not([disabled])')?.focus(), 50);
+        return;
+      }
       leave(saved);
     } catch (err) {
       // Without this the request just fails silently: an action guard
@@ -196,7 +209,7 @@ function ReservationsFormInner({ initial, record, isNew, id, navigate, queryClie
       notifications.show({
         color: 'teal',
         message: t('ui.record_deleted', '{record} deleted', {
-          record: t("reservations", "Reservation"),
+          record: t("record.reservations", "Reservation"),
         }),
       });
       leave(null);
@@ -216,10 +229,10 @@ function ReservationsFormInner({ initial, record, isNew, id, navigate, queryClie
   // glued to a table name: Persian puts them the other way round, and a
   // translator who is handed the halves cannot fix that.
   const newHeading = t('ui.new_record', 'New {record}', {
-    record: t("reservations", "Reservation"),
+    record: t("record.reservations", "Reservation"),
   });
   const numberedHeading = t('ui.record_number', '{record} #{id}', {
-    record: t("reservations", "Reservation"),
+    record: t("record.reservations", "Reservation"),
     id,
   });
   const heading = isNew ? newHeading : String(record?.id ?? numberedHeading);
@@ -339,6 +352,20 @@ function ReservationsFormInner({ initial, record, isNew, id, navigate, queryClie
               >
                 {t('ui.save', 'Save')}
               </Button>
+              {isNew && !embedded && (
+                <Button
+                  type="button"
+                  variant="light"
+                  loading={saving}
+                  leftSection={<IconPlus size={16} />}
+                  onClick={() => {
+                    andNew.current = true;
+                    form.onSubmit(handleSubmit)();
+                  }}
+                >
+                  {t('ui.save_and_new', 'Save & new')}
+                </Button>
+              )}
               <Button
                 {...(embedded
                   ? { onClick: () => leave(null) }
@@ -371,7 +398,7 @@ function ReservationsFormInner({ initial, record, isNew, id, navigate, queryClie
       <Modal
         opened={confirmOpen}
         onClose={() => setConfirmOpen(false)}
-        title={t('ui.delete_record_confirm', 'Delete this {record}?', { record: t("reservations", "Reservation") })}
+        title={t('ui.delete_record_confirm', 'Delete this {record}?', { record: t("record.reservations", "Reservation") })}
         centered
       >
         <Stack gap="md">
@@ -429,7 +456,7 @@ function RelationSelect({ table, labelKey, label, required, value, error, onChan
   const manageable = canManage(table, user?.permissions);
 
   return (
-    <Group gap={4} align="flex-end" wrap="nowrap">
+    <Group gap={4} align="flex-end" wrap="nowrap" style={{ alignSelf: 'start' }}>
       <LookupSelect
         label={label}
         required={required}

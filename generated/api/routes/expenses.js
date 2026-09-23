@@ -31,10 +31,21 @@ const { post: postEntry } = require('../ledger.js');
 const { dbErrorMessage } = require('../constraints.js');
 const { levelFor } = require('../permissions.js');
 
+// A related row an action reads. It is fetched only when its foreign key
+// is set, so an optional relation stays optional - and a rule that reads
+// one nobody chose is refused here, in a sentence, at the moment the rule
+// reaches it, rather than as a TypeError three frames down.
+function need(row, table, relation) {
+  if (!row) {
+    throw new Error(`${table} needs a ${relation}: the rules that run when this is saved read from it, and none was chosen`);
+  }
+  return row;
+}
+
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "amount", "category", "date", "description", "receipt", "supplier_id", "created_at", "updated_at", "(SELECT suppliers.name FROM suppliers WHERE suppliers.id = expenses.supplier_id) AS supplier_label"];
-const WRITABLE_COLUMNS = ["amount", "category", "date", "description", "supplier_id"];
+const SELECT_COLUMNS = ["id", "amount", "category", "date", "description", "receipt", "cash_box_id", "supplier_id", "created_at", "updated_at", "(SELECT cash_boxes.name FROM cash_boxes WHERE cash_boxes.id = expenses.cash_box_id) AS cash_box_label", "(SELECT suppliers.name FROM suppliers WHERE suppliers.id = expenses.supplier_id) AS supplier_label"];
+const WRITABLE_COLUMNS = ["amount", "category", "date", "description", "cash_box_id", "supplier_id"];
 
 // The schema's own defaults, compiled.
 //
@@ -55,10 +66,20 @@ function applyDefaults(row) {
   }
 }
 
+// A relation that arrived empty starts from its table's default row -
+// the usual cash box, the walk-in customer. Only an EMPTY one: a choice
+// somebody made is never overruled.
+async function fillDefaultRows(row, companyId) {
+  if (row.cash_box_id === undefined || row.cash_box_id === null || row.cash_box_id === '') {
+    const found = await db.get("SELECT id FROM cash_boxes WHERE is_default = 1 ORDER BY id LIMIT 1", []);
+    if (found) row.cash_box_id = found.id;
+  }
+}
+
 // Every name a row in the list response can be keyed by: real columns,
 // computed aliases, and joined <relation>_label columns alike. This is
 // the only set ?sort= is allowed to name.
-const SORTABLE_KEYS = new Set(["id", "amount", "category", "date", "description", "receipt", "supplier_id", "created_at", "updated_at", "supplier_label"]);
+const SORTABLE_KEYS = new Set(["id", "amount", "category", "date", "description", "receipt", "cash_box_id", "supplier_id", "created_at", "updated_at", "cash_box_label", "supplier_label"]);
 const SEARCH_COLUMNS = ["description"];
 const DEFAULT_SORT = "date";
 const DEFAULT_DIR = "asc";
@@ -67,7 +88,7 @@ const DEFAULT_DIR = "asc";
 // rather than a no-op, so a typo'd filter never silently returns
 // unfiltered data. A table that declares no filters accepts no ?f[...]
 // at all - the empty set is a rule, not an absence of one.
-const FILTER_FIELDS = new Set(["category", "supplier", "date", "amount"]);
+const FILTER_FIELDS = new Set(["category", "cash_box", "supplier", "date", "amount"]);
 const SELECT_SQL = `SELECT ${SELECT_COLUMNS.join(', ')} FROM expenses`;
 
 
@@ -133,6 +154,10 @@ function buildListQuery(req, level) {
     if (present(f['category'])) {
       where.push('category = ?');
       whereParams.push(stringValue(f['category'], 'category'));
+    }
+    if (present(f['cash_box'])) {
+      where.push('cash_box_id = ?');
+      whereParams.push(numberValue(f['cash_box'], 'cash_box'));
     }
     if (present(f['supplier'])) {
       where.push('supplier_id = ?');
@@ -204,6 +229,7 @@ const EXPORT_COLUMNS = [
   { key: "description", label: "Description", kind: "string" },
   { key: "amount", label: "Amount", kind: "decimal" },
   { key: "category", label: "Category", kind: "enum" },
+  { key: "cash_box_label", label: "Cash Box", kind: "string" },
   { key: "supplier_label", label: "Supplier", kind: "string" },
 ];
 
@@ -273,6 +299,7 @@ router.post('/', async (req, res) => {
   // postSteps template: a line inserted through insertLine is module
   // scope and has no req.
   const postUser = req.user;
+  await fillDefaultRows(body);
   // The day the record is entered, when nobody chose another.
   if (body.date === undefined || body.date === null || body.date === '') body.date = new Date().toLocaleDateString('en-CA');
   // Built from whatever `body` holds at the moment it is called, not
@@ -298,6 +325,13 @@ router.post('/', async (req, res) => {
     // wait for insertRow() to fill them.
     applyDefaults(body);
     const newRow = body;
+    const cash_box = newRow?.cash_box_id == null ? null : await db.get("SELECT id, account_code, active, is_default, kind, name, opening_balance, created_at, updated_at, (cash_boxes.opening_balance + COALESCE((SELECT SUM(((cash_book.amount_in - cash_book.amount_out))) FROM cash_book WHERE cash_book.cash_box_id = cash_boxes.id), 0)) AS balance FROM cash_boxes WHERE id = ?", [newRow.cash_box_id]);
+    if (!((newRow.cash_box_id != null))) {
+      throw new Error("Which cash box was it paid from?");
+    }
+    if (!((newRow.amount <= need(cash_box, "expenses", "cash_box").balance))) {
+      throw new Error("There is not that much in the box");
+    }
     const txn = async () => {
     return db.tx(async () => {
       const info = await insertRow();
@@ -308,6 +342,7 @@ router.post('/', async (req, res) => {
       // `new.id` is undefined and the write it feeds silently addresses
       // no row at all.
       newRow.id = info.lastInsertRowid;
+      await db.run("INSERT INTO cash_book (amount_out, cash_box_id, description, doc_no, doc_type, entry_date) VALUES (CAST(? AS DOUBLE PRECISION), CAST(? AS INTEGER), CAST(? AS TEXT), (COALESCE(CAST('E-' AS TEXT), '') || COALESCE(CAST(CAST(? AS INTEGER) AS TEXT), '')), 'expense', CAST(? AS TEXT))", [newRow.amount, newRow.cash_box_id, newRow.description, newRow.id, newRow.date]);
       if ((newRow.category === "rent")) await postEntry({
         memo: ["Rent: ", newRow.description].join(''),
         sourceTable: "expenses",
@@ -319,7 +354,7 @@ router.post('/', async (req, res) => {
         // balance, which rolls back the write that triggered it.
         lines: [
           { account: "5100", debit: newRow.amount },
-          { account: "1000", credit: newRow.amount },
+          { account: need(cash_box, "expenses", "cash_box").account_code, credit: newRow.amount },
         ],
       });
       if ((newRow.category === "utilities")) await postEntry({
@@ -333,7 +368,7 @@ router.post('/', async (req, res) => {
         // balance, which rolls back the write that triggered it.
         lines: [
           { account: "5200", debit: newRow.amount },
-          { account: "1000", credit: newRow.amount },
+          { account: need(cash_box, "expenses", "cash_box").account_code, credit: newRow.amount },
         ],
       });
       if ((newRow.category === "wages")) await postEntry({
@@ -347,7 +382,7 @@ router.post('/', async (req, res) => {
         // balance, which rolls back the write that triggered it.
         lines: [
           { account: "5300", debit: newRow.amount },
-          { account: "1000", credit: newRow.amount },
+          { account: need(cash_box, "expenses", "cash_box").account_code, credit: newRow.amount },
         ],
       });
       if (((newRow.category === "supplies") || (newRow.category === "other"))) await postEntry({
@@ -361,7 +396,7 @@ router.post('/', async (req, res) => {
         // balance, which rolls back the write that triggered it.
         lines: [
           { account: "5400", debit: newRow.amount },
-          { account: "1000", credit: newRow.amount },
+          { account: need(cash_box, "expenses", "cash_box").account_code, credit: newRow.amount },
         ],
       });
       // Inside the transaction, so a rollback below takes the log entry
@@ -397,23 +432,26 @@ router.put('/:id', async (req, res) => {
   const assignments = fields.map((c) => `${c} = ?`).join(', ');
   const values = fields.map((c) => toSQLite(body[c]));
   try {
-    // Auditing an update needs the row as it was, so it is fetched even
-    // though nothing else on this path requires it - "what did it say
-    // before?" is the question a log exists to answer.
+    // Fetched with the same visibility a read would have (including any
+    // "own" restriction), so a row this role can't see 404s here rather
+    // than running guards/actions against data it was never allowed to
+    // touch.
     const fetchParams = [req.params.id];
     let fetchSql = `SELECT * FROM expenses WHERE id = ?`;
     const oldRow = await db.get(fetchSql, fetchParams);
     if (!oldRow) return res.status(404).json({ error: 'expenses not found' });
-
+    let newRow = { ...oldRow, ...body };
+    if (!((((newRow.amount === oldRow.amount) && (newRow.cash_box_id === oldRow.cash_box_id)) && (newRow.category === oldRow.category)))) {
+      throw new Error("To change the amount, the box or the category, delete this expense and enter it again");
+    }
     const txn = async () => {
     return db.tx(async () => {
-      const result = await db.run(`UPDATE expenses SET ${assignments} WHERE id = ?`, [...values, oldRow.id]);
+      const info = await db.run(`UPDATE expenses SET ${assignments} WHERE id = ?`, [...values, req.params.id]);
       await recordAudit('expenses', oldRow.id, 'update', req.user, diffFields(oldRow, body));
-      return result;
+      return info;
     });
   };
     const info = await txn();
-    if (info.changes === 0) return res.status(404).json({ error: 'expenses not found' });
     const row = await db.get(`${SELECT_SQL} WHERE id = ?`, [req.params.id]);
     res.json(row);
   } catch (err) {
@@ -429,22 +467,39 @@ router.delete('/:id', async (req, res) => {
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   const postUser = req.user;
   try {
-    // Auditing a delete needs the row before it goes, so it is fetched
-    // even though nothing else on this path requires it.
     const fetchParams = [req.params.id];
+    // Fetched with the full SELECT when an action reads a computed
+    // field: this is the last moment those values exist, and after the
+    // DELETE there is nothing left to compute them from.
     let fetchSql = `SELECT * FROM expenses WHERE id = ?`;
     const oldRow = await db.get(fetchSql, fetchParams);
     if (!oldRow) return res.status(404).json({ error: 'expenses not found' });
-
+    const cash_box = oldRow?.cash_box_id == null ? null : await db.get('SELECT * FROM cash_boxes WHERE id = ?', [oldRow.cash_box_id]);
     const txn = async () => {
     return db.tx(async () => {
-      const result = await db.run(DELETE_SQL, deleteParams(oldRow.id));
-      await recordAudit('expenses', oldRow.id, 'delete', req.user, oldRow);
-      return result;
+      const info = await db.run(DELETE_SQL, deleteParams(req.params.id));
+      await db.run("INSERT INTO cash_book (amount_in, cash_box_id, description, doc_no, doc_type, entry_date) VALUES (CAST(? AS DOUBLE PRECISION), CAST(? AS INTEGER), (COALESCE(CAST('Expense deleted: ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), (COALESCE(CAST('E-' AS TEXT), '') || COALESCE(CAST(CAST(? AS INTEGER) AS TEXT), '')), 'reversal', to_char(CURRENT_DATE, 'YYYY-MM-DD'))", [oldRow.amount, oldRow.cash_box_id, oldRow.description, oldRow.id]);
+      await postEntry({
+        memo: ["Expense deleted: ", oldRow.description].join(''),
+        sourceTable: "expenses",
+        sourceId: oldRow.id,
+        user: postUser,
+        // One side per line, exactly as the schema wrote it. The
+        // amounts are compiled expressions, not an evaluator reading
+        // strings - and post() refuses the whole entry if they do not
+        // balance, which rolls back the write that triggered it.
+        lines: [
+          { account: need(cash_box, "expenses", "cash_box").account_code, debit: oldRow.amount },
+          { account: "5000", credit: oldRow.amount },
+        ],
+      });
+      return info;
     });
   };
-    const info = await txn();
-    if (info.changes === 0) return res.status(404).json({ error: 'expenses not found' });
+    // The whole row, not a diff. What a deleted record contained IS the
+    // interesting thing about its deletion.
+    await recordAudit('expenses', oldRow.id, 'delete', req.user, oldRow);
+    await txn();
     // AFTER the row is gone and the transaction has committed. The
     // filesystem has no rollback, so deleting files inside the
     // transaction would leave a surviving row pointing at nothing when

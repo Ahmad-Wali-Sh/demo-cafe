@@ -21,12 +21,15 @@ const PRINT_LIMIT = 2000;
 const COLUMNS = [
   { key: "name", labelKey: "customers.name", label: "Name", kind: "string", numeric: false },
   { key: "phone", labelKey: "customers.phone", label: "Phone", kind: "string", numeric: false },
-  { key: "credit", labelKey: "customers.credit", label: "Credit", kind: "decimal", numeric: true },
+  { key: "balance", labelKey: "customers.balance", label: "Balance", kind: "decimal", numeric: true },
+  { key: "over_limit", labelKey: "customers.over_limit", label: "Over Limit", kind: "boolean", numeric: false },
   { key: "loyalty_points", labelKey: "customers.loyalty_points", label: "Loyalty Points", kind: "int", numeric: true },
 ];
 
 const FILTERS = [
-  { field: "credit", labelKey: "customers.credit", label: "Credit", type: "range" },
+  { field: "balance", labelKey: "customers.balance", label: "Balance", type: "range" },
+  { field: "owes", labelKey: "customers.owes", label: "Owes", type: "boolean" },
+  { field: "over_limit", labelKey: "customers.over_limit", label: "Over Limit", type: "boolean" },
 ];
 
 export default function CustomersListPrint() {

@@ -16,6 +16,127 @@ const router = express.Router();
 // Each entry is a finished query plus what the frontend needs to draw it.
 // The SQL is a constant: no part of it comes from the request.
 const REPORTS = {
+  cash_by_box: {
+    name: "cash_by_box",
+    title: "Money by Box",
+    table: "cash_book",
+    bucket: "none",
+    groupLabel: "Box",
+    metrics: [
+      { key: "m_in", label: "In", kind: "decimal" },
+      { key: "out", label: "Out", kind: "decimal" },
+      { key: "net", label: "Net", kind: "decimal" },
+    ],
+    sql: `
+      SELECT (SELECT cash_boxes.name FROM cash_boxes WHERE cash_boxes.id = cash_book.cash_box_id) AS bucket,
+             SUM(cash_book.amount_in) AS m_in,
+             SUM(cash_book.amount_out) AS out,
+             SUM(((cash_book.amount_in - cash_book.amount_out))) AS net
+      FROM cash_book
+      %EXTRA%
+      GROUP BY bucket
+      
+      ORDER BY bucket
+      LIMIT 500
+    `,
+    // Whether the compiled query already opens a WHERE, decided at
+    // generate time rather than by looking for the word in the SQL.
+    // A group axis that hops a belongs_to compiles to a correlated
+    // subquery, and that subquery has a WHERE of its own - so sniffing
+    // the string says "yes" for a query whose top level has none, and
+    // the spliced predicate arrives as `FROM t AND x = ?`.
+    hasWhere: false,
+  },
+  customer_balances: {
+    name: "customer_balances",
+    title: "What Customers Owe",
+    table: "customer_ledger",
+    bucket: "none",
+    groupLabel: "Customer",
+    metrics: [
+      { key: "owed", label: "Owed", kind: "decimal" },
+      { key: "on_account", label: "On account", kind: "decimal" },
+      { key: "paid", label: "Paid", kind: "decimal" },
+    ],
+    sql: `
+      SELECT (SELECT customers.name FROM customers WHERE customers.id = customer_ledger.customer_id) AS bucket,
+             SUM(((customer_ledger.debit - customer_ledger.credit))) AS owed,
+             SUM(customer_ledger.debit) AS on_account,
+             SUM(customer_ledger.credit) AS paid
+      FROM customer_ledger
+      %EXTRA%
+      GROUP BY bucket
+      
+      ORDER BY owed DESC
+      LIMIT 500
+    `,
+    // Whether the compiled query already opens a WHERE, decided at
+    // generate time rather than by looking for the word in the SQL.
+    // A group axis that hops a belongs_to compiles to a correlated
+    // subquery, and that subquery has a WHERE of its own - so sniffing
+    // the string says "yes" for a query whose top level has none, and
+    // the spliced predicate arrives as `FROM t AND x = ?`.
+    hasWhere: false,
+  },
+  customer_visits: {
+    name: "customer_visits",
+    title: "Customer Visits",
+    table: "orders",
+    bucket: "none",
+    groupLabel: "Customer",
+    metrics: [
+      { key: "visits", label: "Visits", kind: "int" },
+    ],
+    sql: `
+      SELECT (SELECT customers.name FROM customers WHERE customers.id = orders.customer_id) AS bucket,
+             COUNT(*) AS visits
+      FROM orders
+      WHERE ((((CASE ((((CASE (orders.status = 'paid') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (orders.customer_id <> NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
+      GROUP BY bucket
+      
+      ORDER BY visits DESC
+      LIMIT 10
+    `,
+    // Whether the compiled query already opens a WHERE, decided at
+    // generate time rather than by looking for the word in the SQL.
+    // A group axis that hops a belongs_to compiles to a correlated
+    // subquery, and that subquery has a WHERE of its own - so sniffing
+    // the string says "yes" for a query whose top level has none, and
+    // the spliced predicate arrives as `FROM t AND x = ?`.
+    hasWhere: true,
+    ownerColumn: "served_by_id",
+  },
+  daily_register: {
+    name: "daily_register",
+    title: "Daily Cash Register",
+    table: "cash_book",
+    bucket: "day",
+    groupLabel: "Day",
+    metrics: [
+      { key: "m_in", label: "In", kind: "decimal" },
+      { key: "out", label: "Out", kind: "decimal" },
+      { key: "net", label: "Net", kind: "decimal" },
+    ],
+    sql: `
+      SELECT to_char(CAST(cash_book.entry_date AS DATE), 'YYYY-MM-DD') AS bucket,
+             SUM(cash_book.amount_in) AS m_in,
+             SUM(cash_book.amount_out) AS out,
+             SUM(((cash_book.amount_in - cash_book.amount_out))) AS net
+      FROM cash_book
+      %EXTRA%
+      GROUP BY bucket
+      
+      ORDER BY bucket
+      LIMIT 500
+    `,
+    // Whether the compiled query already opens a WHERE, decided at
+    // generate time rather than by looking for the word in the SQL.
+    // A group axis that hops a belongs_to compiles to a correlated
+    // subquery, and that subquery has a WHERE of its own - so sniffing
+    // the string says "yes" for a query whose top level has none, and
+    // the spliced predicate arrives as `FROM t AND x = ?`.
+    hasWhere: false,
+  },
   daily_sales: {
     name: "daily_sales",
     title: "Daily Sales",
@@ -129,6 +250,36 @@ const REPORTS = {
     hasWhere: false,
     ownerColumn: "served_by_id",
   },
+  over_short: {
+    name: "over_short",
+    title: "Drawer Over and Short",
+    table: "cash_counts",
+    bucket: "day",
+    groupLabel: "Day",
+    metrics: [
+      { key: "difference", label: "Difference", kind: "decimal" },
+      { key: "counts", label: "Counts", kind: "int" },
+    ],
+    sql: `
+      SELECT to_char(CAST(cash_counts.count_date AS DATE), 'YYYY-MM-DD') AS bucket,
+             SUM(((cash_counts.counted - cash_counts.expected))) AS difference,
+             COUNT(*) AS counts
+      FROM cash_counts
+      %EXTRA%
+      GROUP BY bucket
+      
+      ORDER BY bucket
+      LIMIT 500
+    `,
+    // Whether the compiled query already opens a WHERE, decided at
+    // generate time rather than by looking for the word in the SQL.
+    // A group axis that hops a belongs_to compiles to a correlated
+    // subquery, and that subquery has a WHERE of its own - so sniffing
+    // the string says "yes" for a query whose top level has none, and
+    // the spliced predicate arrives as `FROM t AND x = ?`.
+    hasWhere: false,
+    ownerColumn: "counted_by_id",
+  },
   purchases_by_product: {
     name: "purchases_by_product",
     title: "Stock Bought",
@@ -158,6 +309,33 @@ const REPORTS = {
     // the spliced predicate arrives as `FROM t AND x = ?`.
     hasWhere: false,
   },
+  sales_by_payment: {
+    name: "sales_by_payment",
+    title: "Sales by Payment Method",
+    table: "order_items",
+    bucket: "none",
+    groupLabel: "Paid by",
+    metrics: [
+      { key: "revenue", label: "Revenue", kind: "decimal" },
+    ],
+    sql: `
+      SELECT (SELECT orders.payment_method FROM orders WHERE orders.id = order_items.order_id) AS bucket,
+             SUM((order_items.quantity * order_items.price)) AS revenue
+      FROM order_items
+      WHERE ((((CASE ((SELECT orders.status FROM orders WHERE orders.id = order_items.order_id) = 'paid') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
+      GROUP BY bucket
+      
+      ORDER BY bucket
+      LIMIT 500
+    `,
+    // Whether the compiled query already opens a WHERE, decided at
+    // generate time rather than by looking for the word in the SQL.
+    // A group axis that hops a belongs_to compiles to a correlated
+    // subquery, and that subquery has a WHERE of its own - so sniffing
+    // the string says "yes" for a query whose top level has none, and
+    // the spliced predicate arrives as `FROM t AND x = ?`.
+    hasWhere: true,
+  },
   sales_by_service: {
     name: "sales_by_service",
     title: "Dine-in and Takeaway",
@@ -178,6 +356,66 @@ const REPORTS = {
       
       ORDER BY bucket
       LIMIT 500
+    `,
+    // Whether the compiled query already opens a WHERE, decided at
+    // generate time rather than by looking for the word in the SQL.
+    // A group axis that hops a belongs_to compiles to a correlated
+    // subquery, and that subquery has a WHERE of its own - so sniffing
+    // the string says "yes" for a query whose top level has none, and
+    // the spliced predicate arrives as `FROM t AND x = ?`.
+    hasWhere: true,
+  },
+  supplier_balances: {
+    name: "supplier_balances",
+    title: "What the Cafe Owes Suppliers",
+    table: "supplier_ledger",
+    bucket: "none",
+    groupLabel: "Supplier",
+    metrics: [
+      { key: "owed", label: "Owed", kind: "decimal" },
+      { key: "received", label: "Received", kind: "decimal" },
+      { key: "paid", label: "Paid", kind: "decimal" },
+    ],
+    sql: `
+      SELECT (SELECT suppliers.name FROM suppliers WHERE suppliers.id = supplier_ledger.supplier_id) AS bucket,
+             SUM(((supplier_ledger.credit - supplier_ledger.debit))) AS owed,
+             SUM(supplier_ledger.credit) AS received,
+             SUM(supplier_ledger.debit) AS paid
+      FROM supplier_ledger
+      %EXTRA%
+      GROUP BY bucket
+      
+      ORDER BY owed DESC
+      LIMIT 500
+    `,
+    // Whether the compiled query already opens a WHERE, decided at
+    // generate time rather than by looking for the word in the SQL.
+    // A group axis that hops a belongs_to compiles to a correlated
+    // subquery, and that subquery has a WHERE of its own - so sniffing
+    // the string says "yes" for a query whose top level has none, and
+    // the spliced predicate arrives as `FROM t AND x = ?`.
+    hasWhere: false,
+  },
+  top_customers: {
+    name: "top_customers",
+    title: "Best Customers",
+    table: "order_items",
+    bucket: "none",
+    groupLabel: "Customer",
+    metrics: [
+      { key: "spent", label: "Spent", kind: "decimal" },
+      { key: "items", label: "Items", kind: "decimal" },
+    ],
+    sql: `
+      SELECT (SELECT customers.name FROM customers WHERE customers.id = (SELECT orders.customer_id FROM orders WHERE orders.id = order_items.order_id)) AS bucket,
+             SUM((order_items.quantity * order_items.price)) AS spent,
+             SUM(order_items.quantity) AS items
+      FROM order_items
+      WHERE ((((CASE ((((CASE ((SELECT orders.status FROM orders WHERE orders.id = order_items.order_id) = 'paid') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE ((SELECT orders.customer_id FROM orders WHERE orders.id = order_items.order_id) <> NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
+      GROUP BY bucket
+      
+      ORDER BY spent DESC
+      LIMIT 10
     `,
     // Whether the compiled query already opens a WHERE, decided at
     // generate time rather than by looking for the word in the SQL.
@@ -222,6 +460,20 @@ const REPORTS = {
 // a different shape of the same rows, not a way around who may see them -
 // so a role that cannot read expenses cannot learn their monthly total
 // either.
+const { areaAllowed } = require('./permissions.js');
+
+// Money reports need the "money" area. Without the "reports" area only
+// the reports the dashboard draws stay available - the dashboard is not
+// the reporting area.
+const MONEY_REPORTS = new Set(["cash_by_box", "customer_balances", "daily_register", "daily_sales", "expenses_by_category", "monthly_expenses", "over_short", "purchases_by_product", "sales_by_payment", "sales_by_service", "supplier_balances", "top_customers", "top_products"]);
+const ON_DASHBOARD = new Set(["daily_sales", "orders_by_status", "customer_balances", "supplier_balances", "expenses_by_category", "top_products", "daily_register", "sales_by_payment"]);
+
+function areaRefuses(report, role) {
+  if (MONEY_REPORTS.has(report.name) && !areaAllowed(role, 'money')) return true;
+  if (!ON_DASHBOARD.has(report.name) && !areaAllowed(role, 'reports')) return true;
+  return false;
+}
+
 function readLevel(report, role) {
   return levelFor(role, report.table, 'read');
 }
@@ -259,6 +511,7 @@ function extraWhere(report, req) {
 router.get('/', async (req, res) => {
   const available = Object.values(REPORTS)
     .filter((r) => readLevel(r, req.user.role) !== 'false')
+    .filter((r) => !areaRefuses(r, req.user.role))
     .map(({ name, title, bucket, groupLabel, metrics, params, split }) => ({
       name,
       title,
@@ -281,6 +534,7 @@ router.get('/:name', async (req, res) => {
 
   const level = readLevel(report, req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
+  if (areaRefuses(report, req.user.role)) return res.status(403).json({ error: 'forbidden' });
   const extra = extraWhere(report, req);
   const rows = await db.all(report.sql.replace('%EXTRA%', extra.clause), extra.values);
 
@@ -312,6 +566,7 @@ async function handleReportExport(req, res, format) {
   }
   const level = readLevel(report, req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
+  if (areaRefuses(report, req.user.role)) return res.status(403).json({ error: 'forbidden' });
 
   // The same predicates the page's own request carries, params
   // included: an export is the full filtered result set, not a wider

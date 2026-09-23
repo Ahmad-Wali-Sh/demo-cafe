@@ -29,7 +29,13 @@ const { router: roleRoutes } = require('./roles.js');
 const { router: notificationRoutes } = require('./notifications.js');
 const printLayoutRoutes = require('./print-layouts.js');
 
+const cashBookRouter = require('./routes/cash_book.js');
+const cashBoxesRouter = require('./routes/cash_boxes.js');
+const cashCountsRouter = require('./routes/cash_counts.js');
+const cashTransfersRouter = require('./routes/cash_transfers.js');
 const categoriesRouter = require('./routes/categories.js');
+const customerLedgerRouter = require('./routes/customer_ledger.js');
+const customerPaymentsRouter = require('./routes/customer_payments.js');
 const customersRouter = require('./routes/customers.js');
 const diningTablesRouter = require('./routes/dining_tables.js');
 const expensesRouter = require('./routes/expenses.js');
@@ -41,6 +47,8 @@ const purchaseLinesRouter = require('./routes/purchase_lines.js');
 const purchaseOrdersRouter = require('./routes/purchase_orders.js');
 const reservationsRouter = require('./routes/reservations.js');
 const shiftsRouter = require('./routes/shifts.js');
+const supplierLedgerRouter = require('./routes/supplier_ledger.js');
+const supplierPaymentsRouter = require('./routes/supplier_payments.js');
 const suppliersRouter = require('./routes/suppliers.js');
 
 if (!process.env.JWT_SECRET) {
@@ -156,7 +164,13 @@ api.use('/roles', roleRoutes);
 api.use('/print-layouts', printLayoutRoutes);
 api.use('/notifications', notificationRoutes);
 
+api.use('/cash_book', cashBookRouter);
+api.use('/cash_boxes', cashBoxesRouter);
+api.use('/cash_counts', cashCountsRouter);
+api.use('/cash_transfers', cashTransfersRouter);
 api.use('/categories', categoriesRouter);
+api.use('/customer_ledger', customerLedgerRouter);
+api.use('/customer_payments', customerPaymentsRouter);
 api.use('/customers', customersRouter);
 api.use('/dining_tables', diningTablesRouter);
 api.use('/expenses', expensesRouter);
@@ -168,6 +182,8 @@ api.use('/purchase_lines', purchaseLinesRouter);
 api.use('/purchase_orders', purchaseOrdersRouter);
 api.use('/reservations', reservationsRouter);
 api.use('/shifts', shiftsRouter);
+api.use('/supplier_ledger', supplierLedgerRouter);
+api.use('/supplier_payments', supplierPaymentsRouter);
 api.use('/suppliers', suppliersRouter);
 
 app.use('/api', api);

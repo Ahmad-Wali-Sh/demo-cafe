@@ -21,7 +21,7 @@
 const express = require('express');
 const { db } = require('./db.js');
 const { BadRequest, parsePaging } = require('./list.js');
-const { hasFullAccess } = require('./permissions.js');
+const { hasFullAccess, areaAllowed } = require('./permissions.js');
 
 const router = express.Router();
 
@@ -33,7 +33,7 @@ const insertEntry = db.statement(`
 // AUDITED is the compiled set of tables whose writes are logged. A table
 // outside it produces no entry, and no route file for it calls record()
 // at all - the check here is belt and braces for @custom code.
-const AUDITED = new Set(["categories", "customers", "dining_tables", "expenses", "maintenance", "order_items", "orders", "products", "purchase_lines", "purchase_orders", "reservations", "shifts", "suppliers", "users"]);
+const AUDITED = new Set(["cash_book", "cash_boxes", "cash_counts", "cash_transfers", "categories", "customer_ledger", "customer_payments", "customers", "dining_tables", "expenses", "maintenance", "order_items", "orders", "products", "purchase_lines", "purchase_orders", "reservations", "shifts", "supplier_ledger", "supplier_payments", "suppliers", "users"]);
 
 // diff returns only the fields that actually changed.
 //
@@ -85,7 +85,7 @@ router.get('/', async (req, res) => {
   // Reading the log is an administrative act rather than one table's
   // permission - it is a view across all of them - so it asks the only
   // question that shape has an answer to: may this role do everything.
-  if (!hasFullAccess(req.user.role)) {
+  if (!hasFullAccess(req.user.role) || !areaAllowed(req.user.role, 'audit')) {
     return res.status(403).json({ error: 'forbidden' });
   }
   try {

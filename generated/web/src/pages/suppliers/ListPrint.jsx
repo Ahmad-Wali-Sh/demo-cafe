@@ -21,7 +21,7 @@ const COLUMNS = [
   { key: "name", labelKey: "suppliers.name", label: "Name", kind: "string", numeric: false },
   { key: "contact", labelKey: "suppliers.contact", label: "Contact", kind: "string", numeric: false },
   { key: "phone", labelKey: "suppliers.phone", label: "Phone", kind: "string", numeric: false },
-  { key: "email", labelKey: "suppliers.email", label: "Email", kind: "string", numeric: false },
+  { key: "balance", labelKey: "suppliers.balance", label: "Balance", kind: "decimal", numeric: true },
 ];
 
 export default function SuppliersListPrint() {

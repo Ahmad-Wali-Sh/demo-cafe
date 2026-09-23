@@ -15,11 +15,12 @@
 // so a guarded button IS offered and may still be refused. The refusal
 // carries the schema's own error message, which is why writing a real
 // sentence there matters.
-import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Group, Modal, NumberInput, SegmentedControl, Select, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { apiPost } from '../api/client.js';
+import { apiGet, apiPost } from '../api/client.js';
+import LookupSelect from './LookupSelect.jsx';
 import { useT } from '../i18n.jsx';
 
 export default function TransitionBar({
@@ -150,7 +151,7 @@ export default function TransitionBar({
               <Button
                 color={asking.color}
                 loading={pending === asking.to}
-                disabled={asking.ask.some((f) => answers[f.key] === '' || answers[f.key] === null || answers[f.key] === undefined)}
+                disabled={asking.ask.some((f) => !f.optional && (answers[f.key] === '' || answers[f.key] === null || answers[f.key] === undefined))}
                 onClick={() => move(asking, answers)}
               >
                 {say(asking.labelKey, asking.label)}
@@ -174,7 +175,10 @@ export function humanizeValue(value) {
 // asks the same questions when it takes payment.
 export function AskInput({ field, value, onChange, say }) {
   const label = say(field.labelKey, field.label);
+  const required = !field.optional;
   switch (field.kind) {
+    case 'relation':
+      return <AskRelation field={field} label={label} required={required} value={value} onChange={onChange} />;
     case 'enum': {
       const data = field.values.map((v) => ({ value: v, label: say(`${field.labelKey}.${v}`, humanizeValue(v)) }));
       // Buttons while they fit on a phone, a dropdown beyond that.
@@ -186,7 +190,7 @@ export function AskInput({ field, value, onChange, say }) {
           <SegmentedControl fullWidth data={data} value={value ?? ''} onChange={onChange} />
         </Stack>
       ) : (
-        <Select label={label} data={data} value={value || null} onChange={(v) => onChange(v ?? '')} withAsterisk />
+        <Select label={label} data={data} value={value || null} onChange={(v) => onChange(v ?? '')} withAsterisk={required} />
       );
     }
     case 'int':
@@ -197,16 +201,16 @@ export function AskInput({ field, value, onChange, say }) {
           value={value}
           onChange={onChange}
           allowDecimal={field.kind === 'decimal'}
-          withAsterisk
+          withAsterisk={required}
           inputMode={field.kind === 'decimal' ? 'decimal' : 'numeric'}
         />
       );
     case 'boolean':
       return <Switch label={label} checked={Boolean(value)} onChange={(e) => onChange(e.currentTarget.checked)} />;
     case 'text':
-      return <Textarea label={label} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} autosize minRows={2} withAsterisk />;
+      return <Textarea label={label} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} autosize minRows={2} withAsterisk={required} />;
     case 'date':
-      return <TextInput type="date" label={label} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} withAsterisk />;
+      return <TextInput type="date" label={label} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} withAsterisk={required} />;
     case 'datetime':
       return (
         <TextInput
@@ -214,10 +218,40 @@ export function AskInput({ field, value, onChange, say }) {
           label={label}
           value={(value ?? '').replace(' ', 'T').slice(0, 16)}
           onChange={(e) => onChange(e.currentTarget.value ? `${e.currentTarget.value.replace('T', ' ')}:00` : '')}
-          withAsterisk
+          withAsterisk={required}
         />
       );
     default:
-      return <TextInput label={label} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} withAsterisk />;
+      return <TextInput label={label} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} withAsterisk={required} />;
   }
+}
+
+// A belongs_to asked by a move - which cash box the money went into. It
+// starts on the target's default row, once, when nothing is chosen yet,
+// so the usual answer is no answer at all.
+function AskRelation({ field, label, required, value, onChange }) {
+  const { data } = useQuery({
+    queryKey: [field.table, 'options'],
+    queryFn: () => apiGet(`/${field.table}?per_page=200`),
+  });
+  const rows = data?.data ?? [];
+  const defaulted = useRef(false);
+  useEffect(() => {
+    if (!field.defaultFlag || defaulted.current || (value !== '' && value != null) || !data) return;
+    defaulted.current = true;
+    const row = rows.find((r) => Number(r[field.defaultFlag]) === 1);
+    if (row) onChange(row.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+  const options = useMemo(() => rows.map((r) => ({ value: String(r.id), label: String(r[field.show] ?? r.id) })), [rows, field.show]);
+  return (
+    <LookupSelect
+      label={label}
+      required={required}
+      data={options}
+      value={value !== '' && value != null ? String(value) : null}
+      onChange={(v) => onChange(v ? Number(v) : '')}
+      clearable={!required}
+    />
+  );
 }

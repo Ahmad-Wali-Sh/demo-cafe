@@ -9,7 +9,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Card, Group, Loader, Menu, Stack, Table, Text } from '@mantine/core';
-import { IconArrowLeft, IconArrowRight, IconBookmark, IconChartArea, IconChartBar, IconChartLine, IconChartPie, IconClipboardList, IconFileExport, IconFileSpreadsheet, IconFileTypeCsv, IconFilter, IconPrinter, IconSearch, IconTable, IconTruck, IconX } from '@tabler/icons-react';
+import { IconArrowLeft, IconArrowRight, IconBook, IconBookmark, IconCalculator, IconCalendarDue, IconChartArea, IconChartBar, IconChartLine, IconChartPie, IconClipboardList, IconCreditCard, IconFileExport, IconFileSpreadsheet, IconFileTypeCsv, IconFilter, IconPrinter, IconSearch, IconTable, IconTruck, IconUserStar, IconUsers, IconWallet, IconX } from '@tabler/icons-react';
 import { apiDownload, apiGet } from '../../api/client.js';
 import { formatDecimal, formatInteger } from '../../format.js';
 import { bucketLabel } from '../../charts.js';
@@ -26,6 +26,42 @@ import { useT } from '../../i18n.jsx';
 // dashboard hands it. Two shapes for one component is how a component
 // ends up reading `report.series` on an object that has none.
 const DEFINITIONS = {
+  cash_by_box: {
+    name: "cash_by_box",
+    title: "Money by Box",
+    bucket: "none",
+    groupLabel: "Box",
+    metrics: [{ key: "m_in", label: "In", kind: "decimal" }, { key: "out", label: "Out", kind: "decimal" }, { key: "net", label: "Net", kind: "decimal" }],
+    type: "bar",
+    series: ["net"],
+  },
+  customer_balances: {
+    name: "customer_balances",
+    title: "What Customers Owe",
+    bucket: "none",
+    groupLabel: "Customer",
+    metrics: [{ key: "owed", label: "Owed", kind: "decimal" }, { key: "on_account", label: "On account", kind: "decimal" }, { key: "paid", label: "Paid", kind: "decimal" }],
+    type: "bar",
+    series: ["owed"],
+  },
+  customer_visits: {
+    name: "customer_visits",
+    title: "Customer Visits",
+    bucket: "none",
+    groupLabel: "Customer",
+    metrics: [{ key: "visits", label: "Visits", kind: "int" }],
+    type: "bar",
+    series: ["visits"],
+  },
+  daily_register: {
+    name: "daily_register",
+    title: "Daily Cash Register",
+    bucket: "day",
+    groupLabel: "Day",
+    metrics: [{ key: "m_in", label: "In", kind: "decimal" }, { key: "out", label: "Out", kind: "decimal" }, { key: "net", label: "Net", kind: "decimal" }],
+    type: "bar",
+    series: ["m_in", "out"],
+  },
   daily_sales: {
     name: "daily_sales",
     title: "Daily Sales",
@@ -62,6 +98,15 @@ const DEFINITIONS = {
     type: "bar",
     series: ["orders"],
   },
+  over_short: {
+    name: "over_short",
+    title: "Drawer Over and Short",
+    bucket: "day",
+    groupLabel: "Day",
+    metrics: [{ key: "difference", label: "Difference", kind: "decimal" }, { key: "counts", label: "Counts", kind: "int" }],
+    type: "bar",
+    series: ["difference"],
+  },
   purchases_by_product: {
     name: "purchases_by_product",
     title: "Stock Bought",
@@ -71,6 +116,15 @@ const DEFINITIONS = {
     type: "bar",
     series: ["cost"],
   },
+  sales_by_payment: {
+    name: "sales_by_payment",
+    title: "Sales by Payment Method",
+    bucket: "none",
+    groupLabel: "Paid by",
+    metrics: [{ key: "revenue", label: "Revenue", kind: "decimal" }],
+    type: "donut",
+    series: ["revenue"],
+  },
   sales_by_service: {
     name: "sales_by_service",
     title: "Dine-in and Takeaway",
@@ -79,6 +133,24 @@ const DEFINITIONS = {
     metrics: [{ key: "revenue", label: "Revenue", kind: "decimal" }, { key: "lines", label: "Lines", kind: "int" }],
     type: "donut",
     series: ["revenue"],
+  },
+  supplier_balances: {
+    name: "supplier_balances",
+    title: "What the Cafe Owes Suppliers",
+    bucket: "none",
+    groupLabel: "Supplier",
+    metrics: [{ key: "owed", label: "Owed", kind: "decimal" }, { key: "received", label: "Received", kind: "decimal" }, { key: "paid", label: "Paid", kind: "decimal" }],
+    type: "bar",
+    series: ["owed"],
+  },
+  top_customers: {
+    name: "top_customers",
+    title: "Best Customers",
+    bucket: "none",
+    groupLabel: "Customer",
+    metrics: [{ key: "spent", label: "Spent", kind: "decimal" }, { key: "items", label: "Items", kind: "decimal" }],
+    type: "bar",
+    series: ["spent"],
   },
   top_products: {
     name: "top_products",

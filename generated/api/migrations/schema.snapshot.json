@@ -153,6 +153,68 @@
       "timestamps": true
     },
     {
+      "name": "cash_book",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "amount_in REAL DEFAULT 0",
+        "amount_out REAL DEFAULT 0",
+        "description TEXT",
+        "doc_no TEXT",
+        "doc_type TEXT CHECK(doc_type IN ('sale', 'refund', 'customer_payment', 'supplier_payment', 'expense', 'transfer_in', 'transfer_out', 'count_difference', 'reversal')) NOT NULL DEFAULT 'reversal'",
+        "entry_date TEXT NOT NULL",
+        "cash_box_id INTEGER REFERENCES cash_boxes(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "cash_boxes",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "account_code TEXT REFERENCES accounts(code) NOT NULL",
+        "active INTEGER DEFAULT 1",
+        "is_default INTEGER DEFAULT 0",
+        "kind TEXT CHECK(kind IN ('cash', 'card_mobile', 'safe')) NOT NULL DEFAULT 'cash'",
+        "name TEXT NOT NULL UNIQUE",
+        "opening_balance REAL CHECK(opening_balance \u003e= 0) DEFAULT 0",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "cash_counts",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "count_date TEXT NOT NULL",
+        "count_no TEXT NOT NULL UNIQUE",
+        "counted REAL CHECK(counted \u003e= 0) NOT NULL",
+        "expected REAL DEFAULT 0",
+        "note TEXT",
+        "cash_box_id INTEGER REFERENCES cash_boxes(id) ON DELETE RESTRICT",
+        "counted_by_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "cash_transfers",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "amount REAL CHECK(amount \u003e= 0) NOT NULL",
+        "note TEXT",
+        "transfer_date TEXT NOT NULL",
+        "transfer_no TEXT NOT NULL UNIQUE",
+        "from_box_id INTEGER REFERENCES cash_boxes(id) ON DELETE RESTRICT",
+        "to_box_id INTEGER REFERENCES cash_boxes(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
       "name": "categories",
       "lines": [
         "id INTEGER PRIMARY KEY AUTOINCREMENT",
@@ -163,14 +225,46 @@
       "timestamps": true
     },
     {
+      "name": "customer_ledger",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "credit REAL DEFAULT 0",
+        "debit REAL DEFAULT 0",
+        "doc_no TEXT",
+        "doc_type TEXT CHECK(doc_type IN ('opening', 'sale', 'payment', 'refund', 'payment_reversal', 'adjustment')) NOT NULL DEFAULT 'adjustment'",
+        "entry_date TEXT NOT NULL",
+        "memo TEXT",
+        "customer_id INTEGER REFERENCES customers(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "customer_payments",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "amount REAL CHECK(amount \u003e= 0) NOT NULL",
+        "note TEXT",
+        "payment_date TEXT NOT NULL",
+        "payment_no TEXT NOT NULL UNIQUE",
+        "cash_box_id INTEGER REFERENCES cash_boxes(id) ON DELETE RESTRICT",
+        "customer_id INTEGER REFERENCES customers(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
       "name": "customers",
       "lines": [
         "id INTEGER PRIMARY KEY AUTOINCREMENT",
         "address TEXT",
-        "credit REAL CHECK(credit \u003e= 0) DEFAULT 0",
+        "credit_limit REAL CHECK(credit_limit \u003e= 0) DEFAULT 0",
         "email TEXT",
         "loyalty_points INTEGER CHECK(loyalty_points \u003e= 0) DEFAULT 0",
         "name TEXT NOT NULL",
+        "opening_balance REAL CHECK(opening_balance \u003e= 0) DEFAULT 0",
         "phone TEXT UNIQUE",
         "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
         "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
@@ -200,6 +294,7 @@
         "date TEXT NOT NULL",
         "description TEXT NOT NULL",
         "receipt TEXT",
+        "cash_box_id INTEGER REFERENCES cash_boxes(id) ON DELETE RESTRICT",
         "supplier_id INTEGER REFERENCES suppliers(id) ON DELETE RESTRICT",
         "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
         "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
@@ -241,10 +336,11 @@
         "id INTEGER PRIMARY KEY AUTOINCREMENT",
         "discount_percent REAL CHECK(discount_percent BETWEEN 0 AND 100) DEFAULT 0",
         "note TEXT",
-        "payment_method TEXT CHECK(payment_method IN ('cash', 'card', 'mobile'))",
+        "payment_method TEXT CHECK(payment_method IN ('cash', 'card', 'mobile', 'on_account'))",
         "receipt_no TEXT NOT NULL UNIQUE",
         "service TEXT CHECK(service IN ('dine_in', 'takeaway')) NOT NULL DEFAULT 'dine_in'",
         "status TEXT CHECK(status IN ('open', 'paid', 'refunded', 'void')) NOT NULL DEFAULT 'open'",
+        "cash_box_id INTEGER REFERENCES cash_boxes(id) ON DELETE RESTRICT",
         "customer_id INTEGER REFERENCES customers(id) ON DELETE RESTRICT",
         "dining_table_id INTEGER REFERENCES dining_tables(id) ON DELETE RESTRICT",
         "served_by_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
@@ -323,6 +419,37 @@
         "starts_at TEXT NOT NULL",
         "station TEXT CHECK(station IN ('counter', 'floor', 'kitchen')) NOT NULL DEFAULT 'counter'",
         "staff_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "supplier_ledger",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "credit REAL DEFAULT 0",
+        "debit REAL DEFAULT 0",
+        "doc_no TEXT",
+        "doc_type TEXT CHECK(doc_type IN ('purchase', 'purchase_reversal', 'payment', 'payment_reversal', 'adjustment')) NOT NULL DEFAULT 'adjustment'",
+        "entry_date TEXT NOT NULL",
+        "memo TEXT",
+        "supplier_id INTEGER REFERENCES suppliers(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "supplier_payments",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "amount REAL CHECK(amount \u003e= 0) NOT NULL",
+        "note TEXT",
+        "payment_date TEXT NOT NULL",
+        "payment_no TEXT NOT NULL UNIQUE",
+        "cash_box_id INTEGER REFERENCES cash_boxes(id) ON DELETE RESTRICT",
+        "supplier_id INTEGER REFERENCES suppliers(id) ON DELETE RESTRICT",
         "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
         "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
       ],

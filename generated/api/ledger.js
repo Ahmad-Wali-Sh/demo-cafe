@@ -16,7 +16,7 @@
 const express = require('express');
 const { db } = require('./db.js');
 const { BadRequest, parsePaging } = require('./list.js');
-const { canReadAll, hasFullAccess } = require('./permissions.js');
+const { canReadAll, hasFullAccess, areaAllowed } = require('./permissions.js');
 
 // today() as the SERVER's local calendar day, matching what
 // date('now', 'localtime') writes and what every date column in this
@@ -41,7 +41,7 @@ const CURRENCY = "AFN";
 // read permission: a trial balance built from expenses IS the expenses,
 // summed. `own` does not qualify - it grants a role its own rows, while
 // a trial balance sums everybody's.
-const POSTING_TABLES = ["expenses", "orders", "purchase_lines"];
+const POSTING_TABLES = ["cash_counts", "cash_transfers", "customer_payments", "customers", "expenses", "orders", "purchase_lines", "supplier_payments"];
 
 
 // Amounts are compared to the cent, not exactly. Two decimal
@@ -208,6 +208,10 @@ function dateClause(req, params) {
 // accounts a business keeps is itself a disclosure.
 router.use(async (req, res, next) => {
   if (!canReadAll(req.user.role, POSTING_TABLES)) {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  // A role kept out of the books is kept out of every page of them.
+  if (!areaAllowed(req.user.role, 'accounting')) {
     return res.status(403).json({ error: 'forbidden' });
   }
   next();

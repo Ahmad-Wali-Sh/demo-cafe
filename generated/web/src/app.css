@@ -1364,11 +1364,25 @@ tr[data-inactive] {
   .data-table.stack-table tbody td[data-col]:nth-of-type(n + 8) {
     display: none;
   }
-  /* A line grid's rows are separate cards: each is something to fill. */
+  /* A line grid's rows are compact cards: the item across the top with
+     its remove button beside it, then quantity, price and amount on one
+     row - three short numbers do not need a row each. */
   .line-grid.stack-table tbody tr {
-    margin-block-end: var(--mantine-spacing-sm);
+    position: relative;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 10px;
+    padding: 10px 12px;
+    margin-block-end: var(--mantine-spacing-xs);
     border: 1px solid var(--mantine-color-default-border);
     border-radius: var(--mantine-radius-default);
+  }
+  .line-grid.stack-table tbody td[data-wide] {
+    padding-inline-end: 36px !important;
+  }
+  .line-grid.stack-table tbody td[data-actions] {
+    position: absolute;
+    inset-block-start: 8px;
+    inset-inline-end: 6px;
   }
 
   /* The register on a phone: smaller tiles so more fit, and the cart
@@ -1417,4 +1431,41 @@ tr[data-inactive] {
   .action-bar {
     position: static !important;
   }
+}
+
+/* ---------------------------------------------------------------------
+   Density on phones
+   ---------------------------------------------------------------------
+   The same interface, one step smaller: at desktop sizes a phone shows a
+   title and three fields a screen. Everything Mantine sizes in rem
+   follows the root. */
+@media (max-width: 48em) {
+  html {
+    font-size: 15px;
+  }
+  .page-header h2 {
+    font-size: 1.4rem;
+  }
+  .page-icon-tile {
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+  }
+}
+
+/* A document's Save bar floats over the bottom of the page on a wide
+   screen, so the page keeps room for it: the last line of a grid, and the
+   empty line the grid offers next, are never underneath it. */
+@media (min-width: 48.001em) {
+  .has-action-bar {
+    padding-block-end: 88px;
+  }
+}
+
+/* A focused cell is scrolled clear of the grid's sticky head and of the
+   Save bar - so moving to the next line with Enter never leaves it
+   hidden and nobody reaches for the mouse to find it. */
+.line-grid input,
+.line-grid button {
+  scroll-margin-block-start: 64px;
+  scroll-margin-block-end: 120px;
 }

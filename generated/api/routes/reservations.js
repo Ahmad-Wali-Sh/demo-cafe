@@ -27,6 +27,16 @@ const router = express.Router();
 const SELECT_COLUMNS = ["id", "note", "party_size", "starts_at", "status", "customer_id", "dining_table_id", "created_at", "updated_at", "(SELECT customers.name FROM customers WHERE customers.id = reservations.customer_id) AS customer_label", "(SELECT dining_tables.name FROM dining_tables WHERE dining_tables.id = reservations.dining_table_id) AS dining_table_label"];
 const WRITABLE_COLUMNS = ["note", "party_size", "starts_at", "status", "customer_id", "dining_table_id"];
 
+// Optional text an untouched input sent as "" is stored as NULL: "" is a
+// value, and two records without a phone would otherwise collide on a
+// unique phone column.
+const BLANK_IS_NULL = ["note"];
+function blanksToNull(body) {
+  for (const c of BLANK_IS_NULL) {
+    if (typeof body[c] === 'string' && body[c].trim() === '') body[c] = null;
+  }
+}
+
 // Every name a row in the list response can be keyed by: real columns,
 // computed aliases, and joined <relation>_label columns alike. This is
 // the only set ?sort= is allowed to name.
@@ -230,6 +240,7 @@ router.post('/', async (req, res) => {
     return res.status(403).json({ error: 'forbidden' });
   }
   const body = { ...req.body };
+  blanksToNull(body);
   // Built from whatever `body` holds at the moment it is called, not
   // from a snapshot taken earlier. That matters once sequences are in
   // play: the number is allocated inside the transaction, a line above
@@ -270,6 +281,7 @@ router.put('/:id', async (req, res) => {
   const level = permissionLevel('update', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   const body = { ...req.body };
+  blanksToNull(body);
   const fields = WRITABLE_COLUMNS.filter((c) => body[c] !== undefined);
   if (fields.length === 0) {
     return res.status(400).json({ error: 'no writable fields provided' });

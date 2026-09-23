@@ -27,6 +27,16 @@ const router = express.Router();
 const SELECT_COLUMNS = ["id", "cost", "details", "priority", "stage", "subject", "reported_by_id", "supplier_id", "created_at", "updated_at", "(SELECT users.name FROM users WHERE users.id = maintenance.reported_by_id) AS reported_by_label", "(SELECT suppliers.name FROM suppliers WHERE suppliers.id = maintenance.supplier_id) AS supplier_label"];
 const WRITABLE_COLUMNS = ["cost", "details", "priority", "stage", "subject", "reported_by_id", "supplier_id"];
 
+// Optional text an untouched input sent as "" is stored as NULL: "" is a
+// value, and two records without a phone would otherwise collide on a
+// unique phone column.
+const BLANK_IS_NULL = ["details"];
+function blanksToNull(body) {
+  for (const c of BLANK_IS_NULL) {
+    if (typeof body[c] === 'string' && body[c].trim() === '') body[c] = null;
+  }
+}
+
 // The schema's own defaults, compiled.
 //
 // They already reach SQLite through each column's DEFAULT clause, so
@@ -241,6 +251,7 @@ router.post('/', async (req, res) => {
     return res.status(403).json({ error: 'forbidden' });
   }
   const body = { ...req.body };
+  blanksToNull(body);
   // Built from whatever `body` holds at the moment it is called, not
   // from a snapshot taken earlier. That matters once sequences are in
   // play: the number is allocated inside the transaction, a line above
@@ -305,6 +316,7 @@ router.put('/:id', async (req, res) => {
   const level = permissionLevel('update', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   const body = { ...req.body };
+  blanksToNull(body);
   // The state moves through POST /:id/transition and nowhere else. A PUT
   // carrying it would skip every guard and role the machine declares -
   // the form disables the field, and this is the half a client cannot

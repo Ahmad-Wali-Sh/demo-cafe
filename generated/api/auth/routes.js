@@ -24,9 +24,13 @@ function cookieOptions() {
 // different "current user" representations. permissions is cosmetic only
 // (CLAUDE.md): it's what the frontend hides nav items and buttons with,
 // never what an endpoint trusts to decide whether a request is allowed.
+// areas: which parts of the app this role has (reports, accounting,
+// audit, money) - the web app hides what is not there; the routes refuse it.
+const { areasFor } = require('../permissions.js');
+
 async function currentUserResponse(userId) {
   const current = await db.get(CURRENT_USER_SQL, [userId]);
-  return { ...current, permissions: userPermissions(current.role) };
+  return { ...current, permissions: userPermissions(current.role), areas: areasFor(current.role) };
 }
 
 router.post('/login', async (req, res) => {

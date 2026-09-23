@@ -14,22 +14,55 @@ const {
   parseSearch,
   filterKeys,
   present,
+  booleanValue,
   numberValue,
 } = require('../list.js');
 const { EXPORT_ROW_LIMIT, sendExport } = require('../export.js');
 const { record: recordAudit, diff: diffFields } = require('../audit.js');
+const { post: postEntry } = require('../ledger.js');
 const { dbErrorMessage } = require('../constraints.js');
 const { levelFor } = require('../permissions.js');
 
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "address", "credit", "email", "loyalty_points", "name", "phone", "created_at", "updated_at"];
-const WRITABLE_COLUMNS = ["address", "credit", "email", "loyalty_points", "name", "phone"];
+const SELECT_COLUMNS = ["id", "address", "credit_limit", "email", "loyalty_points", "name", "opening_balance", "phone", "created_at", "updated_at", "COALESCE((SELECT SUM(((customer_ledger.debit - customer_ledger.credit))) FROM customer_ledger WHERE customer_ledger.customer_id = customers.id), 0) AS balance", "(CASE ((((CASE (customers.credit_limit > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (COALESCE((SELECT SUM(((customer_ledger.debit - customer_ledger.credit))) FROM customer_ledger WHERE customer_ledger.customer_id = customers.id), 0) > customers.credit_limit) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS over_limit", "(CASE (COALESCE((SELECT SUM(((customer_ledger.debit - customer_ledger.credit))) FROM customer_ledger WHERE customer_ledger.customer_id = customers.id), 0) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS owes"];
+const WRITABLE_COLUMNS = ["address", "credit_limit", "email", "loyalty_points", "name", "opening_balance", "phone"];
+
+// Optional text an untouched input sent as "" is stored as NULL: "" is a
+// value, and two records without a phone would otherwise collide on a
+// unique phone column.
+const BLANK_IS_NULL = ["address", "email", "phone"];
+function blanksToNull(body) {
+  for (const c of BLANK_IS_NULL) {
+    if (typeof body[c] === 'string' && body[c].trim() === '') body[c] = null;
+  }
+}
+
+// The schema's own defaults, compiled.
+//
+// They already reach SQLite through each column's DEFAULT clause, so
+// this is not about what gets STORED - it is about what an action
+// READS. A create where the client sent no discount left `new.discount`
+// undefined, and `amount + undefined` is NaN, which a posting rule
+// reported as "amount is not a number" three frames away from the
+// column that caused it. Filling them in first means the row the
+// actions see is the row that is about to be written.
+const COLUMN_DEFAULTS = {
+  credit_limit: 0,
+  loyalty_points: 0,
+  opening_balance: 0,
+};
+
+function applyDefaults(row) {
+  for (const [column, value] of Object.entries(COLUMN_DEFAULTS)) {
+    if (row[column] === undefined || row[column] === null) row[column] = value;
+  }
+}
 
 // Every name a row in the list response can be keyed by: real columns,
 // computed aliases, and joined <relation>_label columns alike. This is
 // the only set ?sort= is allowed to name.
-const SORTABLE_KEYS = new Set(["id", "address", "credit", "email", "loyalty_points", "name", "phone", "created_at", "updated_at"]);
+const SORTABLE_KEYS = new Set(["id", "address", "credit_limit", "email", "loyalty_points", "name", "opening_balance", "phone", "created_at", "updated_at", "balance", "over_limit", "owes"]);
 const SEARCH_COLUMNS = ["name", "email", "phone"];
 const DEFAULT_SORT = "name";
 const DEFAULT_DIR = "asc";
@@ -38,7 +71,7 @@ const DEFAULT_DIR = "asc";
 // rather than a no-op, so a typo'd filter never silently returns
 // unfiltered data. A table that declares no filters accepts no ?f[...]
 // at all - the empty set is a rule, not an absence of one.
-const FILTER_FIELDS = new Set(["credit"]);
+const FILTER_FIELDS = new Set(["balance", "owes", "over_limit"]);
 const SELECT_SQL = `SELECT ${SELECT_COLUMNS.join(', ')} FROM customers`;
 
 
@@ -103,13 +136,21 @@ function buildListQuery(req, level) {
     }
 
     const f = filterKeys(req.query, FILTER_FIELDS);
-    if (present(f['credit']?.gte)) {
-      where.push('credit >= ?');
-      whereParams.push(numberValue(f['credit'].gte, 'credit.gte'));
+    if (present(f['balance']?.gte)) {
+      where.push('balance >= ?');
+      whereParams.push(numberValue(f['balance'].gte, 'balance.gte'));
     }
-    if (present(f['credit']?.lte)) {
-      where.push('credit <= ?');
-      whereParams.push(numberValue(f['credit'].lte, 'credit.lte'));
+    if (present(f['balance']?.lte)) {
+      where.push('balance <= ?');
+      whereParams.push(numberValue(f['balance'].lte, 'balance.lte'));
+    }
+    if (present(f['owes'])) {
+      where.push('owes = ?');
+      whereParams.push(booleanValue(f['owes'], 'owes'));
+    }
+    if (present(f['over_limit'])) {
+      where.push('over_limit = ?');
+      whereParams.push(booleanValue(f['over_limit'], 'over_limit'));
     }
   }
 
@@ -157,7 +198,8 @@ router.get('/', async (req, res) => {
 const EXPORT_COLUMNS = [
   { key: "name", label: "Name", kind: "string" },
   { key: "phone", label: "Phone", kind: "string" },
-  { key: "credit", label: "Credit", kind: "decimal" },
+  { key: "balance", label: "Balance", kind: "decimal" },
+  { key: "over_limit", label: "Over Limit", kind: "boolean" },
   { key: "loyalty_points", label: "Loyalty Points", kind: "int" },
 ];
 
@@ -226,6 +268,11 @@ router.post('/', async (req, res) => {
     return res.status(403).json({ error: 'forbidden' });
   }
   const body = { ...req.body };
+  blanksToNull(body);
+  // Named so the document helpers and the handlers can share one
+  // postSteps template: a line inserted through insertLine is module
+  // scope and has no req.
+  const postUser = req.user;
   // Built from whatever `body` holds at the moment it is called, not
   // from a snapshot taken earlier. That matters once sequences are in
   // play: the number is allocated inside the transaction, a line above
@@ -241,9 +288,39 @@ router.post('/', async (req, res) => {
   }
 
   try {
+    // "new" is the incoming record itself - on_create has no existing
+    // row to read back, so guards and actions see exactly what's about
+    // to be written, not a re-fetched copy.
+    // Which means the defaults have to be in it before a guard reads
+    // one: a guard runs before the write it is guarding, so it cannot
+    // wait for insertRow() to fill them.
+    applyDefaults(body);
+    const newRow = body;
     const txn = async () => {
     return db.tx(async () => {
       const info = await insertRow();
+      // The row now has an id, and its own actions are entitled to it:
+      // a register entry that points back at the line that wrote it, or
+      // a notification that links to the record just created, is one of
+      // the commonest things an on_create step does. Without this,
+      // `new.id` is undefined and the write it feeds silently addresses
+      // no row at all.
+      newRow.id = info.lastInsertRowid;
+      if ((newRow.opening_balance > 0)) await db.run("INSERT INTO customer_ledger (customer_id, debit, doc_type, entry_date, memo) VALUES (CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), 'opening', to_char(CURRENT_DATE, 'YYYY-MM-DD'), 'Opening tab')", [newRow.id, newRow.opening_balance]);
+      if ((newRow.opening_balance > 0)) await postEntry({
+        memo: ["Opening tab - ", newRow.name].join(''),
+        sourceTable: "customers",
+        sourceId: info.lastInsertRowid,
+        user: postUser,
+        // One side per line, exactly as the schema wrote it. The
+        // amounts are compiled expressions, not an evaluator reading
+        // strings - and post() refuses the whole entry if they do not
+        // balance, which rolls back the write that triggered it.
+        lines: [
+          { account: "1300", debit: newRow.opening_balance },
+          { account: "3000", credit: newRow.opening_balance },
+        ],
+      });
       // Inside the transaction, so a rollback below takes the log entry
       // with it. An audit trail that outlives the write it describes is
       // worse than none.
@@ -266,6 +343,11 @@ router.put('/:id', async (req, res) => {
   const level = permissionLevel('update', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   const body = { ...req.body };
+  blanksToNull(body);
+  // Named so the document helpers and the handlers can share one
+  // postSteps template: a line inserted through insertLine is module
+  // scope and has no req.
+  const postUser = req.user;
   const fields = WRITABLE_COLUMNS.filter((c) => body[c] !== undefined);
   if (fields.length === 0) {
     return res.status(400).json({ error: 'no writable fields provided' });
@@ -303,6 +385,7 @@ router.put('/:id', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   const level = permissionLevel('delete', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
+  const postUser = req.user;
   try {
     // Auditing a delete needs the row before it goes, so it is fetched
     // even though nothing else on this path requires it.
@@ -390,7 +473,35 @@ router.post('/restore', async (req, res) => {
   res.json({ restored: await txn(), requested: ids.length });
 });
 
-const ordersColumns = ["id", "discount_percent", "note", "payment_method", "receipt_no", "service", "status", "customer_id", "dining_table_id", "served_by_id", "created_at", "updated_at", "(SELECT COUNT(*) FROM order_items WHERE order_items.order_id = orders.id) AS item_count", "(SELECT SUM((order_items.quantity * order_items.price)) FROM order_items WHERE order_items.order_id = orders.id) AS subtotal", "((SELECT SUM((order_items.quantity * order_items.price)) FROM order_items WHERE order_items.order_id = orders.id) * (1 - (CAST(orders.discount_percent AS DOUBLE PRECISION) / 100))) AS total", "(SELECT customers.name FROM customers WHERE customers.id = orders.customer_id) AS customer_label", "(SELECT dining_tables.name FROM dining_tables WHERE dining_tables.id = orders.dining_table_id) AS dining_table_label", "(SELECT users.name FROM users WHERE users.id = orders.served_by_id) AS served_by_label"];
+const customerPaymentsColumns = ["id", "amount", "note", "payment_date", "payment_no", "cash_box_id", "customer_id", "created_at", "updated_at", "(SELECT cash_boxes.name FROM cash_boxes WHERE cash_boxes.id = customer_payments.cash_box_id) AS cash_box_label", "(SELECT customers.name FROM customers WHERE customers.id = customer_payments.customer_id) AS customer_label"];
+
+// A document's lines are never paginated: you always need all of them.
+router.get('/:id/customer_payments', async (req, res) => {
+  // Gated by the parent table's own read permission: this endpoint only
+  // ever lists a specific parent's children, so "can this role read
+  // this parent" is the relevant check, not the child table's own rules.
+  if (permissionLevel('read', req.user.role) === 'false') {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  const rows = await db.all(`SELECT ${customerPaymentsColumns.join(', ')} FROM customer_payments WHERE customer_id = ? ORDER BY id`, [req.params.id]);
+  res.json(rows);
+});
+
+const ledgerEntriesColumns = ["id", "credit", "debit", "doc_no", "doc_type", "entry_date", "memo", "customer_id", "created_at", "updated_at", "(customer_ledger.debit - customer_ledger.credit) AS net_amount", "(SELECT customers.name FROM customers WHERE customers.id = customer_ledger.customer_id) AS customer_label"];
+
+// A document's lines are never paginated: you always need all of them.
+router.get('/:id/ledger_entries', async (req, res) => {
+  // Gated by the parent table's own read permission: this endpoint only
+  // ever lists a specific parent's children, so "can this role read
+  // this parent" is the relevant check, not the child table's own rules.
+  if (permissionLevel('read', req.user.role) === 'false') {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  const rows = await db.all(`SELECT ${ledgerEntriesColumns.join(', ')} FROM customer_ledger WHERE customer_id = ? ORDER BY id`, [req.params.id]);
+  res.json(rows);
+});
+
+const ordersColumns = ["id", "discount_percent", "note", "payment_method", "receipt_no", "service", "status", "cash_box_id", "customer_id", "dining_table_id", "served_by_id", "created_at", "updated_at", "(SELECT COUNT(*) FROM order_items WHERE order_items.order_id = orders.id) AS item_count", "(SELECT SUM((order_items.quantity * order_items.price)) FROM order_items WHERE order_items.order_id = orders.id) AS subtotal", "((SELECT SUM((order_items.quantity * order_items.price)) FROM order_items WHERE order_items.order_id = orders.id) * (1 - (CAST(orders.discount_percent AS DOUBLE PRECISION) / 100))) AS total", "(SELECT cash_boxes.name FROM cash_boxes WHERE cash_boxes.id = orders.cash_box_id) AS cash_box_label", "(SELECT customers.name FROM customers WHERE customers.id = orders.customer_id) AS customer_label", "(SELECT dining_tables.name FROM dining_tables WHERE dining_tables.id = orders.dining_table_id) AS dining_table_label", "(SELECT users.name FROM users WHERE users.id = orders.served_by_id) AS served_by_label"];
 
 // A document's lines are never paginated: you always need all of them.
 router.get('/:id/orders', async (req, res) => {

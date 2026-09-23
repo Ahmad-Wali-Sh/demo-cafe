@@ -13,6 +13,8 @@ import {
   Menu,
   Pagination,
   Paper,
+  ScrollArea,
+  SegmentedControl,
   Select,
   Skeleton,
   Stack,
@@ -23,7 +25,7 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
-import { IconAlertTriangle, IconArchive, IconArrowBackUp, IconArrowsSort, IconChevronDown, IconChevronUp, IconFileExport, IconFileSpreadsheet, IconFileTypeCsv, IconFilter, IconPlus, IconPrinter, IconRefresh, IconSearch, IconUser, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArchive, IconArrowBackUp, IconArrowsSort, IconCheck, IconChevronDown, IconChevronUp, IconFileExport, IconFileSpreadsheet, IconFileTypeCsv, IconFilter, IconPlus, IconPrinter, IconRefresh, IconSearch, IconUser, IconX } from '@tabler/icons-react';
 import { apiGet, apiPost, apiDownload } from '../../api/client.js';
 import { notifications } from '@mantine/notifications';
 import FilterBar from '../../components/FilterBar.jsx';
@@ -61,13 +63,23 @@ const COLUMNS = [
     isLink: false,
   },
   {
-    key: "credit",
+    key: "balance",
     // labelKey is what a translation overrides; label is the English
     // text the schema produced, used when there is no translation.
-    labelKey: "customers.credit",
-    label: "Credit",
+    labelKey: "customers.balance",
+    label: "Balance",
     kind: "decimal",
     numeric: true,
+    isLink: false,
+  },
+  {
+    key: "over_limit",
+    // labelKey is what a translation overrides; label is the English
+    // text the schema produced, used when there is no translation.
+    labelKey: "customers.over_limit",
+    label: "Over Limit",
+    kind: "boolean",
+    numeric: false,
     isLink: false,
   },
   {
@@ -86,10 +98,22 @@ const COLUMNS = [
 // API independently rejects any filter key not declared here.
 const FILTERS = [
   {
-    field: "credit",
-    labelKey: "customers.credit",
-    label: "Credit",
+    field: "balance",
+    labelKey: "customers.balance",
+    label: "Balance",
     type: "range",
+  },
+  {
+    field: "owes",
+    labelKey: "customers.owes",
+    label: "Owes",
+    type: "boolean",
+  },
+  {
+    field: "over_limit",
+    labelKey: "customers.over_limit",
+    label: "Over Limit",
+    type: "boolean",
   },
 ];
 
@@ -107,6 +131,23 @@ function badgeColor(column, value) {
 function humanizeValue(value) {
   const s = String(value ?? '').replace(/[_-]+/g, ' ');
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// ui.views: tabs above the list, each the filter state it writes - the
+// same state the Filters panel keeps in the URL.
+const VIEWS = [
+  { key: 'v0', labelKey: "view.customers.Owes money", label: "Owes money", state: { "owes": "true" }, isDefault: false },
+];
+
+// Which view the filters currently are, if any: every field the view sets
+// has its value, and nothing else is filtered.
+function activeView(state) {
+  const keys = Object.keys(state ?? {});
+  if (keys.length === 0) return 'all';
+  const view = VIEWS.find(
+    (v) => Object.keys(v.state).length === keys.length && keys.every((k) => JSON.stringify(v.state[k]) === JSON.stringify(state[k]))
+  );
+  return view ? view.key : null;
 }
 
 // `embedded` is set when this list is a tab of a hub page. It suppresses
@@ -186,6 +227,17 @@ export default function CustomersList({ embedded = false, onOpen, onNew } = {}) 
   const filterState = readFilters(searchParams);
   const activeFilters = activeFilterCount(filterState);
   const [filtersOpen, setFiltersOpen] = useState(activeFilters > 0);
+  const currentView = activeView(filterState);
+  // A list with a default view opens on it - once, when nothing in the
+  // URL says otherwise, so a link to a filtered list still means what it
+  // says and "All" stays All.
+  useEffect(() => {
+    const preset = VIEWS.find((v) => v.isDefault);
+    if (preset && activeFilters === 0 && !searchParams.get('q')) {
+      update((params) => writeFilters(params, preset.state));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Phones get the stacked table - a card per row - and no minimum width
   // to scroll sideways across.
   const phone = useMediaQuery('(max-width: 48em)');
@@ -414,6 +466,19 @@ export default function CustomersList({ embedded = false, onOpen, onNew } = {}) 
         }
       />
 
+      <ScrollArea type="never">
+        <SegmentedControl
+          value={currentView ?? ''}
+          onChange={(key) =>
+            update((params) => writeFilters(params, key === 'all' ? {} : VIEWS.find((v) => v.key === key)?.state ?? {}))
+          }
+          data={[
+            { value: 'all', label: t('ui.all', 'All') },
+            ...VIEWS.map((v) => ({ value: v.key, label: t(v.labelKey, v.label) })),
+          ]}
+        />
+      </ScrollArea>
+
       <FilterBar
         filters={FILTERS}
         opened={filtersOpen}
@@ -591,6 +656,19 @@ function SkeletonRows() {
 function Cell({ row, col, onOpen }) {
   const t = useT();
   const value = row[col.key];
+  if (col.kind === 'boolean') {
+    if (value === null || value === undefined) return null;
+    // False is a dash rather than a cross: a cross at the start of a row
+    // reads as a button that removes something, which is the last thing
+    // it should suggest.
+    return value ? (
+      <IconCheck size={16} color="var(--mantine-color-teal-6)" />
+    ) : (
+      <Text c="dimmed" aria-label={t('ui.no', 'No')}>
+        —
+      </Text>
+    );
+  }
 
   if (col.kind === 'enum' && value) {
     return (

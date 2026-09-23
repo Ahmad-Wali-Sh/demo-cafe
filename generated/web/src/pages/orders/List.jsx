@@ -85,6 +85,16 @@ const COLUMNS = [
     isLink: false,
   },
   {
+    key: "customer_label",
+    // labelKey is what a translation overrides; label is the English
+    // text the schema produced, used when there is no translation.
+    labelKey: "orders.customer",
+    label: "Customer",
+    kind: "string",
+    numeric: false,
+    isLink: false,
+  },
+  {
     key: "total",
     // labelKey is what a translation overrides; label is the English
     // text the schema produced, used when there is no translation.
@@ -123,14 +133,14 @@ const COLUMNS = [
     kind: "enum",
     numeric: false,
     isLink: false,
-    enumValues: ["cash", "card", "mobile"],
+    enumValues: ["cash", "card", "mobile", "on_account"],
   },
   {
-    key: "customer_label",
+    key: "cash_box_label",
     // labelKey is what a translation overrides; label is the English
     // text the schema produced, used when there is no translation.
-    labelKey: "orders.customer",
-    label: "Customer",
+    labelKey: "orders.cash_box",
+    label: "Cash Box",
     kind: "string",
     numeric: false,
     isLink: false,
@@ -169,7 +179,23 @@ const FILTERS = [
     labelKey: "orders.payment_method",
     label: "Payment Method",
     type: "select",
-    options: [{ value: "cash", labelKey: "orders.payment_method.cash", label: "cash" }, { value: "card", labelKey: "orders.payment_method.card", label: "card" }, { value: "mobile", labelKey: "orders.payment_method.mobile", label: "mobile" }],
+    options: [{ value: "cash", labelKey: "orders.payment_method.cash", label: "cash" }, { value: "card", labelKey: "orders.payment_method.card", label: "card" }, { value: "mobile", labelKey: "orders.payment_method.mobile", label: "mobile" }, { value: "on_account", labelKey: "orders.payment_method.on_account", label: "on_account" }],
+  },
+  {
+    field: "cash_box",
+    labelKey: "orders.cash_box",
+    label: "Cash Box",
+    type: "select",
+    optionsTable: "cash_boxes",
+    optionsLabelKey: "name",
+  },
+  {
+    field: "customer",
+    labelKey: "orders.customer",
+    label: "Customer",
+    type: "select",
+    optionsTable: "customers",
+    optionsLabelKey: "name",
   },
   {
     field: "dining_table",
@@ -208,6 +234,7 @@ function humanizeValue(value) {
 const VIEWS = [
   { key: 'v0', labelKey: "view.orders.Open orders", label: "Open orders", state: { "status": "open" }, isDefault: true },
   { key: 'v1', labelKey: "view.orders.Paid", label: "Paid", state: { "status": "paid" }, isDefault: false },
+  { key: 'v2', labelKey: "view.orders.On account", label: "On account", state: { "payment_method": "on_account" }, isDefault: false },
 ];
 
 // Which view the filters currently are, if any: every field the view sets

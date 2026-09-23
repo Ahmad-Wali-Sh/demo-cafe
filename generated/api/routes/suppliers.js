@@ -21,13 +21,23 @@ const { levelFor } = require('../permissions.js');
 
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "contact", "email", "name", "notes", "phone", "created_at", "updated_at"];
+const SELECT_COLUMNS = ["id", "contact", "email", "name", "notes", "phone", "created_at", "updated_at", "COALESCE((SELECT SUM(((supplier_ledger.credit - supplier_ledger.debit))) FROM supplier_ledger WHERE supplier_ledger.supplier_id = suppliers.id), 0) AS balance"];
 const WRITABLE_COLUMNS = ["contact", "email", "name", "notes", "phone"];
+
+// Optional text an untouched input sent as "" is stored as NULL: "" is a
+// value, and two records without a phone would otherwise collide on a
+// unique phone column.
+const BLANK_IS_NULL = ["contact", "email", "notes", "phone"];
+function blanksToNull(body) {
+  for (const c of BLANK_IS_NULL) {
+    if (typeof body[c] === 'string' && body[c].trim() === '') body[c] = null;
+  }
+}
 
 // Every name a row in the list response can be keyed by: real columns,
 // computed aliases, and joined <relation>_label columns alike. This is
 // the only set ?sort= is allowed to name.
-const SORTABLE_KEYS = new Set(["id", "contact", "email", "name", "notes", "phone", "created_at", "updated_at"]);
+const SORTABLE_KEYS = new Set(["id", "contact", "email", "name", "notes", "phone", "created_at", "updated_at", "balance"]);
 const SEARCH_COLUMNS = ["name", "contact", "phone", "email"];
 const DEFAULT_SORT = "name";
 const DEFAULT_DIR = "asc";
@@ -132,7 +142,7 @@ const EXPORT_COLUMNS = [
   { key: "name", label: "Name", kind: "string" },
   { key: "contact", label: "Contact", kind: "string" },
   { key: "phone", label: "Phone", kind: "string" },
-  { key: "email", label: "Email", kind: "string" },
+  { key: "balance", label: "Balance", kind: "decimal" },
 ];
 
 function chooseExportColumns(requested) {
@@ -197,6 +207,7 @@ router.post('/', async (req, res) => {
     return res.status(403).json({ error: 'forbidden' });
   }
   const body = { ...req.body };
+  blanksToNull(body);
   // Built from whatever `body` holds at the moment it is called, not
   // from a snapshot taken earlier. That matters once sequences are in
   // play: the number is allocated inside the transaction, a line above
@@ -237,6 +248,7 @@ router.put('/:id', async (req, res) => {
   const level = permissionLevel('update', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   const body = { ...req.body };
+  blanksToNull(body);
   const fields = WRITABLE_COLUMNS.filter((c) => body[c] !== undefined);
   if (fields.length === 0) {
     return res.status(400).json({ error: 'no writable fields provided' });
@@ -297,6 +309,48 @@ router.delete('/:id', async (req, res) => {
     res.status(409).json({ error: dbErrorMessage(err, 'delete') });
 
   }
+});
+
+const ledgerEntriesColumns = ["id", "credit", "debit", "doc_no", "doc_type", "entry_date", "memo", "supplier_id", "created_at", "updated_at", "(supplier_ledger.credit - supplier_ledger.debit) AS net_amount", "(SELECT suppliers.name FROM suppliers WHERE suppliers.id = supplier_ledger.supplier_id) AS supplier_label"];
+
+// A document's lines are never paginated: you always need all of them.
+router.get('/:id/ledger_entries', async (req, res) => {
+  // Gated by the parent table's own read permission: this endpoint only
+  // ever lists a specific parent's children, so "can this role read
+  // this parent" is the relevant check, not the child table's own rules.
+  if (permissionLevel('read', req.user.role) === 'false') {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  const rows = await db.all(`SELECT ${ledgerEntriesColumns.join(', ')} FROM supplier_ledger WHERE supplier_id = ? ORDER BY id`, [req.params.id]);
+  res.json(rows);
+});
+
+const purchaseOrdersColumns = ["id", "expected_on", "note", "po_no", "status", "supplier_id", "created_at", "updated_at", "(SELECT COUNT(*) FROM purchase_lines WHERE purchase_lines.purchase_order_id = purchase_orders.id) AS line_count", "(SELECT SUM((purchase_lines.quantity * purchase_lines.unit_cost)) FROM purchase_lines WHERE purchase_lines.purchase_order_id = purchase_orders.id) AS total", "(SELECT suppliers.name FROM suppliers WHERE suppliers.id = purchase_orders.supplier_id) AS supplier_label"];
+
+// A document's lines are never paginated: you always need all of them.
+router.get('/:id/purchase_orders', async (req, res) => {
+  // Gated by the parent table's own read permission: this endpoint only
+  // ever lists a specific parent's children, so "can this role read
+  // this parent" is the relevant check, not the child table's own rules.
+  if (permissionLevel('read', req.user.role) === 'false') {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  const rows = await db.all(`SELECT ${purchaseOrdersColumns.join(', ')} FROM purchase_orders WHERE supplier_id = ? ORDER BY id`, [req.params.id]);
+  res.json(rows);
+});
+
+const supplierPaymentsColumns = ["id", "amount", "note", "payment_date", "payment_no", "cash_box_id", "supplier_id", "created_at", "updated_at", "(SELECT cash_boxes.name FROM cash_boxes WHERE cash_boxes.id = supplier_payments.cash_box_id) AS cash_box_label", "(SELECT suppliers.name FROM suppliers WHERE suppliers.id = supplier_payments.supplier_id) AS supplier_label"];
+
+// A document's lines are never paginated: you always need all of them.
+router.get('/:id/supplier_payments', async (req, res) => {
+  // Gated by the parent table's own read permission: this endpoint only
+  // ever lists a specific parent's children, so "can this role read
+  // this parent" is the relevant check, not the child table's own rules.
+  if (permissionLevel('read', req.user.role) === 'false') {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  const rows = await db.all(`SELECT ${supplierPaymentsColumns.join(', ')} FROM supplier_payments WHERE supplier_id = ? ORDER BY id`, [req.params.id]);
+  res.json(rows);
 });
 
 // @generated:end

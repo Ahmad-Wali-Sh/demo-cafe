@@ -25,10 +25,37 @@ const router = express.Router();
 // the table's own ?q= runs over.
 const TARGETS = [
   {
+    table: "cash_book",
+    title: "Cash Book",
+    labelExpr: "doc_no",
+    subtitleExpr: "description",
+    columns: ["doc_no", "description"],
+    companyScoped: false,
+
+  },
+  {
     table: "categories",
     title: "Categories",
     labelExpr: "name",
     columns: ["name"],
+    companyScoped: false,
+
+  },
+  {
+    table: "customer_ledger",
+    title: "Customer Ledger",
+    labelExpr: "doc_no",
+    subtitleExpr: "memo",
+    columns: ["doc_no", "memo"],
+    companyScoped: false,
+
+  },
+  {
+    table: "customer_payments",
+    title: "Customer Payments",
+    labelExpr: "payment_no",
+    subtitleExpr: "note",
+    columns: ["payment_no", "note"],
     companyScoped: false,
 
   },
@@ -94,6 +121,24 @@ const TARGETS = [
     labelExpr: "'#' || id",
     subtitleExpr: "note",
     columns: ["note"],
+    companyScoped: false,
+
+  },
+  {
+    table: "supplier_ledger",
+    title: "Supplier Ledger",
+    labelExpr: "doc_no",
+    subtitleExpr: "memo",
+    columns: ["doc_no", "memo"],
+    companyScoped: false,
+
+  },
+  {
+    table: "supplier_payments",
+    title: "Supplier Payments",
+    labelExpr: "payment_no",
+    subtitleExpr: "note",
+    columns: ["payment_no", "note"],
     companyScoped: false,
 
   },

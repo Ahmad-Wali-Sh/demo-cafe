@@ -49,6 +49,7 @@ const META_1 = [
   { key: "dining_table_label", labelKey: "orders.dining_table", label: "Dining Table", kind: "string" },
   { key: "customer_label", labelKey: "orders.customer", label: "Customer", kind: "string" },
   { key: "payment_method", labelKey: "orders.payment_method", label: "Payment Method", kind: "enum" },
+  { key: "served_by_label", labelKey: "orders.served_by", label: "Served By", kind: "string" },
 ];
 
 const LINES_2 = [

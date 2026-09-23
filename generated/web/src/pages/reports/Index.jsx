@@ -18,7 +18,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Box, Button, Card, Group, Loader, Stack, Text, Title } from '@mantine/core';
-import { IconArrowLeft, IconArrowRight, IconBookmark, IconChartArea, IconChartBar, IconChartLine, IconChartPie, IconClipboardList, IconFileExport, IconFileSpreadsheet, IconFileTypeCsv, IconFilter, IconPrinter, IconSearch, IconTable, IconTruck, IconX } from '@tabler/icons-react';
+import { IconArrowLeft, IconArrowRight, IconBook, IconBookmark, IconCalculator, IconCalendarDue, IconChartArea, IconChartBar, IconChartLine, IconChartPie, IconClipboardList, IconCreditCard, IconFileExport, IconFileSpreadsheet, IconFileTypeCsv, IconFilter, IconPrinter, IconSearch, IconTable, IconTruck, IconUserStar, IconUsers, IconWallet, IconX } from '@tabler/icons-react';
 import { apiGet } from '../../api/client.js';
 import { styleTokens, accentVars } from '../../theme.js';
 import PageHeader from '../../components/PageHeader.jsx';
@@ -31,6 +31,38 @@ import { useT } from '../../i18n.jsx';
 // to carry. `type` and `series` are the shape ReportChart takes, which
 // is the same shape the dashboard hands it.
 const CHROME = {
+  cash_by_box: {
+    name: "cash_by_box",
+    title: "Money by Box",
+    Icon: IconWallet,
+    color: "brand",
+    type: "bar",
+    series: ["net"],
+  },
+  customer_balances: {
+    name: "customer_balances",
+    title: "What Customers Owe",
+    Icon: IconUserStar,
+    color: "brand",
+    type: "bar",
+    series: ["owed"],
+  },
+  customer_visits: {
+    name: "customer_visits",
+    title: "Customer Visits",
+    Icon: IconCalendarDue,
+    color: "brand",
+    type: "bar",
+    series: ["visits"],
+  },
+  daily_register: {
+    name: "daily_register",
+    title: "Daily Cash Register",
+    Icon: IconBook,
+    color: "brand",
+    type: "bar",
+    series: ["m_in", "out"],
+  },
   daily_sales: {
     name: "daily_sales",
     title: "Daily Sales",
@@ -63,6 +95,14 @@ const CHROME = {
     type: "bar",
     series: ["orders"],
   },
+  over_short: {
+    name: "over_short",
+    title: "Drawer Over and Short",
+    Icon: IconCalculator,
+    color: "brand",
+    type: "bar",
+    series: ["difference"],
+  },
   purchases_by_product: {
     name: "purchases_by_product",
     title: "Stock Bought",
@@ -71,6 +111,14 @@ const CHROME = {
     type: "bar",
     series: ["cost"],
   },
+  sales_by_payment: {
+    name: "sales_by_payment",
+    title: "Sales by Payment Method",
+    Icon: IconCreditCard,
+    color: "brand",
+    type: "donut",
+    series: ["revenue"],
+  },
   sales_by_service: {
     name: "sales_by_service",
     title: "Dine-in and Takeaway",
@@ -78,6 +126,22 @@ const CHROME = {
     color: "brand",
     type: "donut",
     series: ["revenue"],
+  },
+  supplier_balances: {
+    name: "supplier_balances",
+    title: "What the Cafe Owes Suppliers",
+    Icon: IconTruck,
+    color: "brand",
+    type: "bar",
+    series: ["owed"],
+  },
+  top_customers: {
+    name: "top_customers",
+    title: "Best Customers",
+    Icon: IconUsers,
+    color: "brand",
+    type: "bar",
+    series: ["spent"],
   },
   top_products: {
     name: "top_products",

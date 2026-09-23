@@ -28,6 +28,9 @@ const {
   LEVELS,
   hasFullAccess,
   permissionsFor,
+  AREAS,
+  AREA_LABELS,
+  areasFor,
   reload,
 } = require('./permissions.js');
 const { record } = require('./audit.js');
@@ -57,6 +60,7 @@ async function snapshot() {
   for (const row of rows) {
     const bucket = byRole.get(row.role_id);
     if (!bucket) continue;
+    if (row.table_name.startsWith('@')) continue;
     bucket[row.table_name] = {
       create: row.can_create,
       read: row.can_read,
@@ -71,6 +75,7 @@ async function snapshot() {
     // let anybody narrow.
     full_access: hasFullAccess(role.name),
     permissions: byRole.get(role.id) ?? {},
+    areas: areasFor(role.name),
   }));
 }
 
@@ -96,6 +101,7 @@ router.get('/', async (req, res) => {
     })),
     verbs: VERBS,
     levels: LEVELS,
+    areas: AREAS.map((name) => ({ name, label: AREA_LABELS[name] })),
     current_role: req.user.role,
   });
 });
@@ -240,6 +246,19 @@ router.put('/:name', async (req, res) => {
     }
   }
 
+  // Areas: { reports: false, money: true, ... } - only the ones this app has.
+  let areas = null;
+  if (req.body?.areas !== undefined) {
+    if (typeof req.body.areas !== 'object' || req.body.areas === null) {
+      return res.status(400).json({ error: 'areas must be an object of area: true/false' });
+    }
+    areas = {};
+    for (const [area, on] of Object.entries(req.body.areas)) {
+      if (!AREAS.includes(area)) return res.status(400).json({ error: `no area called "${area}"` });
+      areas[area] = on === true;
+    }
+  }
+
   const rename = req.body?.name === undefined ? null : String(req.body.name).trim();
   if (rename !== null) {
     if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(rename)) {
@@ -259,14 +278,22 @@ router.put('/:name', async (req, res) => {
     if (permissions !== null) {
       // Replace rather than merge: the editor sends the whole grid, and
       // a partial update would leave a table at a level nobody chose.
-      await db.run('DELETE FROM role_permissions WHERE role_id = ?', [role.id]);
+      // Table rows only: a role's areas are written below, from their own
+      // field, and survive an edit of its tables.
+      await db.run(`DELETE FROM role_permissions WHERE role_id = ? AND table_name NOT LIKE '@%'`, [role.id]);
       for (const [table, row] of Object.entries(permissions)) {
         await upsert.run(role.id, table, row.create, row.read, row.update, row.delete);
+      }
+    }
+    if (areas !== null) {
+      for (const [area, on] of Object.entries(areas)) {
+        await upsert.run(role.id, `@${area}`, 'false', on ? 'true' : 'false', 'false', 'false');
       }
     }
     await record('roles', role.id, 'update', req.user, {
       name: rename ?? role.name,
       ...(permissions === null ? {} : { permissions }),
+      ...(areas === null ? {} : { areas }),
     });
   });
   };

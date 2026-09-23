@@ -21,7 +21,7 @@ import {
   useMantineColorScheme,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconBox, IconBriefcase, IconBuildingStore, IconCalculator, IconCalendar, IconCalendarEvent, IconCash, IconCashRegister, IconChartBar, IconChevronRight, IconClipboardList, IconClock, IconCoffee, IconDashboard, IconHistory, IconLanguage, IconLayoutGrid, IconLayoutSidebar, IconLayoutSidebarRight, IconListDetails, IconLogout, IconMoon, IconSearch, IconSettings, IconSun, IconTags, IconTools, IconTruck, IconUser, IconUserCircle, IconUsers } from '@tabler/icons-react';
+import { IconArrowsExchange, IconBook, IconBox, IconBriefcase, IconBuildingStore, IconCalculator, IconCalendar, IconCalendarEvent, IconCash, IconCashBanknote, IconCashRegister, IconChartBar, IconChevronRight, IconClipboardList, IconClock, IconCoffee, IconDashboard, IconFileAnalytics, IconFileInvoice, IconHistory, IconLanguage, IconLayoutGrid, IconLayoutSidebar, IconLayoutSidebarRight, IconListDetails, IconLogout, IconMoon, IconReceipt, IconSearch, IconSettings, IconSun, IconTags, IconTools, IconTruck, IconUser, IconUserCircle, IconUsers, IconWallet } from '@tabler/icons-react';
 import CommandPalette from './components/CommandPalette.jsx';
 import NotificationBell from './components/NotificationBell.jsx';
 import NotificationsPage from './pages/Notifications.jsx';
@@ -41,9 +41,28 @@ import { useAuth } from './auth/AuthContext.jsx';
 import ProtectedRoute from './auth/ProtectedRoute.jsx';
 import Login from './auth/Login.jsx';
 
+import CashBookList from './pages/cash_book/List.jsx';
+import CashBookForm from './pages/cash_book/Form.jsx';
+import CashBookListPrint from './pages/cash_book/ListPrint.jsx';
+import CashBoxesList from './pages/cash_boxes/List.jsx';
+import CashBoxesForm from './pages/cash_boxes/Form.jsx';
+import CashBoxesListPrint from './pages/cash_boxes/ListPrint.jsx';
+import CashCountsList from './pages/cash_counts/List.jsx';
+import CashCountsForm from './pages/cash_counts/Form.jsx';
+import CashCountsListPrint from './pages/cash_counts/ListPrint.jsx';
+import CashTransfersList from './pages/cash_transfers/List.jsx';
+import CashTransfersForm from './pages/cash_transfers/Form.jsx';
+import CashTransfersListPrint from './pages/cash_transfers/ListPrint.jsx';
 import CategoriesList from './pages/categories/List.jsx';
 import CategoriesForm from './pages/categories/Form.jsx';
 import CategoriesListPrint from './pages/categories/ListPrint.jsx';
+import CustomerLedgerList from './pages/customer_ledger/List.jsx';
+import CustomerLedgerForm from './pages/customer_ledger/Form.jsx';
+import CustomerLedgerListPrint from './pages/customer_ledger/ListPrint.jsx';
+import CustomerPaymentsList from './pages/customer_payments/List.jsx';
+import CustomerPaymentsForm from './pages/customer_payments/Form.jsx';
+import CustomerPaymentsListPrint from './pages/customer_payments/ListPrint.jsx';
+import CustomerPaymentsPrintReceipt from './pages/customer_payments/PrintReceipt.jsx';
 import CustomersList from './pages/customers/List.jsx';
 import CustomersDetail from './pages/customers/Detail.jsx';
 import CustomersForm from './pages/customers/Form.jsx';
@@ -65,6 +84,7 @@ import OrderItemsListPrint from './pages/order_items/ListPrint.jsx';
 import OrdersPOS from './pages/orders/POS.jsx';
 import OrdersDocument from './pages/orders/Document.jsx';
 import OrdersList from './pages/orders/List.jsx';
+import OrdersPay from './pages/orders/Pay.jsx';
 import OrdersListPrint from './pages/orders/ListPrint.jsx';
 import OrdersPrintKitchen from './pages/orders/PrintKitchen.jsx';
 import OrdersPrintReceipt from './pages/orders/PrintReceipt.jsx';
@@ -86,7 +106,14 @@ import ShiftsCalendar from './pages/shifts/Calendar.jsx';
 import ShiftsForm from './pages/shifts/Form.jsx';
 import ShiftsList from './pages/shifts/List.jsx';
 import ShiftsListPrint from './pages/shifts/ListPrint.jsx';
+import SupplierLedgerList from './pages/supplier_ledger/List.jsx';
+import SupplierLedgerForm from './pages/supplier_ledger/Form.jsx';
+import SupplierLedgerListPrint from './pages/supplier_ledger/ListPrint.jsx';
+import SupplierPaymentsList from './pages/supplier_payments/List.jsx';
+import SupplierPaymentsForm from './pages/supplier_payments/Form.jsx';
+import SupplierPaymentsListPrint from './pages/supplier_payments/ListPrint.jsx';
 import SuppliersList from './pages/suppliers/List.jsx';
+import SuppliersDetail from './pages/suppliers/Detail.jsx';
 import SuppliersForm from './pages/suppliers/Form.jsx';
 import SuppliersListPrint from './pages/suppliers/ListPrint.jsx';
 
@@ -114,6 +141,21 @@ const NAV_SECTIONS = [
       { path: "/dining_tables", label: "Dining Tables", labelKey: "dining_tables", table: "dining_tables", color: "orange", Icon: IconLayoutGrid },
       { path: "/reservations", label: "Reservations", labelKey: "reservations", table: "reservations", color: "orange", Icon: IconCalendarEvent },
       { path: "/", label: "Dashboard", labelKey: "ui.dashboard", table: "", color: "brand", Icon: IconDashboard },
+      { path: "/orders/pay", label: "Pay orders", labelKey: "ui.pay_orders", table: "orders", roles: ["admin", "manager", "cashier"], color: "green", Icon: IconCash },
+    ],
+  },
+  {
+    label: "Money",
+    Icon: IconWallet,
+    collapsed: false,
+    items: [
+      { path: "/cash_counts", label: "Cash Counts", labelKey: "cash_counts", table: "cash_counts", color: "teal", Icon: IconCalculator },
+      { path: "/customer_payments", label: "Customer Payments", labelKey: "customer_payments", table: "customer_payments", color: "green", Icon: IconCashBanknote },
+      { path: "/supplier_payments", label: "Supplier Payments", labelKey: "supplier_payments", table: "supplier_payments", color: "indigo", Icon: IconCashBanknote },
+      { path: "/expenses", label: "Expenses", labelKey: "expenses", table: "expenses", color: "orange", Icon: IconReceipt },
+      { path: "/cash_transfers", label: "Cash Transfers", labelKey: "cash_transfers", table: "cash_transfers", color: "blue", Icon: IconArrowsExchange },
+      { path: "/cash_boxes", label: "Cash Boxes", labelKey: "cash_boxes", table: "cash_boxes", color: "green", Icon: IconWallet },
+      { path: "/cash_book", label: "Cash Book", labelKey: "cash_book", table: "cash_book", color: "green", Icon: IconBook },
     ],
   },
   {
@@ -131,6 +173,7 @@ const NAV_SECTIONS = [
     collapsed: false,
     items: [
       { path: "/customers", label: "Customers", labelKey: "customers", table: "customers", color: "grape", Icon: IconUser },
+      { path: "/customer_ledger", label: "Customer Ledger", labelKey: "customer_ledger", table: "customer_ledger", color: "grape", Icon: IconFileAnalytics },
       { path: "/shifts", label: "Shifts", labelKey: "shifts", table: "shifts", color: "cyan", Icon: IconClock },
     ],
   },
@@ -141,6 +184,7 @@ const NAV_SECTIONS = [
     items: [
       { path: "/purchase_orders", label: "Purchase Orders", labelKey: "purchase_orders", table: "purchase_orders", color: "indigo", Icon: IconClipboardList },
       { path: "/suppliers", label: "Suppliers", labelKey: "suppliers", table: "suppliers", color: "indigo", Icon: IconBuildingStore },
+      { path: "/supplier_ledger", label: "Supplier Ledger", labelKey: "supplier_ledger", table: "supplier_ledger", color: "indigo", Icon: IconFileInvoice },
     ],
   },
   {
@@ -148,13 +192,12 @@ const NAV_SECTIONS = [
     Icon: IconBriefcase,
     collapsed: false,
     items: [
-      { path: "/expenses", label: "Expenses", labelKey: "expenses", table: "expenses", color: "orange", Icon: IconCash },
       { path: "/maintenance", label: "Maintenance", labelKey: "maintenance", table: "maintenance", color: "red", Icon: IconTools },
       { path: "/order_items", label: "Order Items", labelKey: "order_items", table: "order_items", color: "cyan", Icon: IconListDetails },
       { path: "/purchase_lines", label: "Purchase Lines", labelKey: "purchase_lines", table: "purchase_lines", color: "cyan", Icon: IconBox },
-      { path: "/reports", label: "Reports", labelKey: "ui.reports", table: "", color: "brand", Icon: IconChartBar },
-      { path: "/accounting", label: "Accounting", labelKey: "ui.accounting", table: "", color: "brand", Icon: IconCalculator },
-      { path: "/audit", label: "Audit log", labelKey: "ui.audit", table: "", color: "brand", Icon: IconHistory },
+      { path: "/reports", label: "Reports", labelKey: "ui.reports", table: "", area: "reports", color: "brand", Icon: IconChartBar },
+      { path: "/accounting", label: "Accounting", labelKey: "ui.accounting", table: "", area: "accounting", color: "brand", Icon: IconCalculator },
+      { path: "/audit", label: "Audit log", labelKey: "ui.audit", table: "", area: "audit", color: "brand", Icon: IconHistory },
       { path: "/settings", label: "Settings", labelKey: "ui.settings", table: "", color: "brand", Icon: IconSettings },
     ],
   },
@@ -170,7 +213,11 @@ function visibleSections(user) {
   return NAV_SECTIONS.map((section) => ({
     ...section,
     items: section.items.filter(
-      (item) => !item.table || user?.permissions?.[item.table]?.read !== 'false',
+      (item) =>
+        (!item.table || user?.permissions?.[item.table]?.read !== 'false') &&
+        // A role kept out of an area does not see its entry.
+        (!item.area || user?.areas?.[item.area] !== false) &&
+        (!item.roles || item.roles.includes(user?.role)),
     ),
   })).filter((section) => section.items.length > 0);
 }
@@ -465,12 +512,16 @@ function UserMenu({ user, onLogout }) {
         <Menu.Item component={Link} to="/settings/users" leftSection={<IconUsers size={16} />}>
           {t('ui.users', 'Users')}
         </Menu.Item>
-        <Menu.Item component={Link} to="/accounting" leftSection={<IconCalculator size={16} />}>
-          {t('ui.accounting', 'Accounting')}
-        </Menu.Item>
-        <Menu.Item component={Link} to="/audit" leftSection={<IconHistory size={16} />}>
-          {t('ui.audit', 'Audit log')}
-        </Menu.Item>
+        {user?.areas?.accounting !== false && (
+          <Menu.Item component={Link} to="/accounting" leftSection={<IconCalculator size={16} />}>
+            {t('ui.accounting', 'Accounting')}
+          </Menu.Item>
+        )}
+        {user?.areas?.audit !== false && (
+          <Menu.Item component={Link} to="/audit" leftSection={<IconHistory size={16} />}>
+            {t('ui.audit', 'Audit log')}
+          </Menu.Item>
+        )}
         <Menu.Divider />
         <Menu.Item color="red" leftSection={<IconLogout size={16} />} onClick={onLogout}>
           {t('ui.log_out', 'Log out')}
@@ -526,7 +577,11 @@ function Shell() {
   const sections = visibleSections(user);
   const navItems = sections.flatMap((s) => s.items);
 
-  const isActive = (path) => location.pathname === path || location.pathname.startsWith(path + '/');
+  // The longest matching entry wins, so /orders/pay lights "Pay orders"
+  // and not "Orders" as well.
+  const matches = (path) => location.pathname === path || location.pathname.startsWith(path + '/');
+  const activePath = navItems.map((i) => i.path).filter(matches).sort((a, b) => b.length - a.length)[0];
+  const isActive = (path) => path === activePath;
 
   // Ctrl+K / Cmd+K from anywhere, and "/" when the focus is not already
   // in a field - the two shortcuts everyone tries first. Both are
@@ -653,8 +708,20 @@ function Shell() {
             <Route path="/audit" element={<Audit />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/accounting" element={<Accounting />} />
+            <Route path="/cash_book" element={<CashBookList />} />
+            <Route path="/cash_book/:id" element={<CashBookForm />} />
+            <Route path="/cash_boxes" element={<CashBoxesList />} />
+            <Route path="/cash_boxes/:id" element={<CashBoxesForm />} />
+            <Route path="/cash_counts" element={<CashCountsList />} />
+            <Route path="/cash_counts/:id" element={<CashCountsForm />} />
+            <Route path="/cash_transfers" element={<CashTransfersList />} />
+            <Route path="/cash_transfers/:id" element={<CashTransfersForm />} />
             <Route path="/categories" element={<CategoriesList />} />
             <Route path="/categories/:id" element={<CategoriesForm />} />
+            <Route path="/customer_ledger" element={<CustomerLedgerList />} />
+            <Route path="/customer_ledger/:id" element={<CustomerLedgerForm />} />
+            <Route path="/customer_payments" element={<CustomerPaymentsList />} />
+            <Route path="/customer_payments/:id" element={<CustomerPaymentsForm />} />
             <Route path="/customers" element={<CustomersList />} />
             <Route path="/customers/new" element={<CustomersForm id="new" />} />
             <Route path="/customers/:id" element={<CustomersDetail />} />
@@ -671,6 +738,7 @@ function Shell() {
             <Route path="/order_items/:id" element={<OrderItemsForm />} />
             <Route path="/orders" element={<OrdersPOS />} />
             <Route path="/orders/list" element={<OrdersList />} />
+            <Route path="/orders/pay" element={<OrdersPay />} />
             <Route path="/orders/:id" element={<OrdersDocument />} />
             <Route path="/products" element={<ProductsList />} />
             <Route path="/products/:id" element={<ProductsForm />} />
@@ -684,8 +752,14 @@ function Shell() {
             <Route path="/shifts" element={<ShiftsCalendar />} />
             <Route path="/shifts/list" element={<ShiftsList />} />
             <Route path="/shifts/:id" element={<ShiftsForm />} />
+            <Route path="/supplier_ledger" element={<SupplierLedgerList />} />
+            <Route path="/supplier_ledger/:id" element={<SupplierLedgerForm />} />
+            <Route path="/supplier_payments" element={<SupplierPaymentsList />} />
+            <Route path="/supplier_payments/:id" element={<SupplierPaymentsForm />} />
             <Route path="/suppliers" element={<SuppliersList />} />
-            <Route path="/suppliers/:id" element={<SuppliersForm />} />
+            <Route path="/suppliers/new" element={<SuppliersForm id="new" />} />
+            <Route path="/suppliers/:id" element={<SuppliersDetail />} />
+            <Route path="/suppliers/:id/edit" element={<SuppliersForm />} />
             {/* @custom:start(routes) */}
             {/* Add custom routes here; this block is preserved on regeneration. */}
             {/* @custom:end */}
@@ -718,10 +792,76 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route
+        path="/cash_book/print"
+        element={
+          <ProtectedRoute>
+            <CashBookListPrint />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/cash_boxes/print"
+        element={
+          <ProtectedRoute>
+            <CashBoxesListPrint />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/cash_counts/print"
+        element={
+          <ProtectedRoute>
+            <CashCountsListPrint />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/cash_transfers/print"
+        element={
+          <ProtectedRoute>
+            <CashTransfersListPrint />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/categories/print"
         element={
           <ProtectedRoute>
             <CategoriesListPrint />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/customer_ledger/print"
+        element={
+          <ProtectedRoute>
+            <CustomerLedgerListPrint />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/customer_payments/print"
+        element={
+          <ProtectedRoute>
+            <CustomerPaymentsListPrint />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/customer_payments/:id/print/receipt"
+        element={
+          <ProtectedRoute>
+            <CustomerPaymentsPrintReceipt />
+          </ProtectedRoute>
+        }
+      />
+      {/* The first declared view also answers the bare /print, so a
+          link written before this table had layouts still resolves. */}
+      <Route
+        path="/customer_payments/:id/print"
+        element={
+          <ProtectedRoute>
+            <CustomerPaymentsPrintReceipt />
           </ProtectedRoute>
         }
       />
@@ -844,6 +984,22 @@ export default function App() {
         element={
           <ProtectedRoute>
             <ShiftsListPrint />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/supplier_ledger/print"
+        element={
+          <ProtectedRoute>
+            <SupplierLedgerListPrint />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/supplier_payments/print"
+        element={
+          <ProtectedRoute>
+            <SupplierPaymentsListPrint />
           </ProtectedRoute>
         }
       />

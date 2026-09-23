@@ -41,6 +41,16 @@ const router = express.Router();
 const SELECT_COLUMNS = ["id", "expected_on", "note", "po_no", "status", "supplier_id", "created_at", "updated_at", "(SELECT COUNT(*) FROM purchase_lines WHERE purchase_lines.purchase_order_id = purchase_orders.id) AS line_count", "(SELECT SUM((purchase_lines.quantity * purchase_lines.unit_cost)) FROM purchase_lines WHERE purchase_lines.purchase_order_id = purchase_orders.id) AS total", "(SELECT suppliers.name FROM suppliers WHERE suppliers.id = purchase_orders.supplier_id) AS supplier_label"];
 const WRITABLE_COLUMNS = ["expected_on", "note", "status", "supplier_id"];
 
+// Optional text an untouched input sent as "" is stored as NULL: "" is a
+// value, and two records without a phone would otherwise collide on a
+// unique phone column.
+const BLANK_IS_NULL = ["expected_on", "note"];
+function blanksToNull(body) {
+  for (const c of BLANK_IS_NULL) {
+    if (typeof body[c] === 'string' && body[c].trim() === '') body[c] = null;
+  }
+}
+
 // Allocated by the server, never accepted from a request body - which
 // is why they are a separate list rather than part of WRITABLE_COLUMNS.
 // A `manual: allow` one is absent because it IS writable: it is in that
@@ -132,6 +142,7 @@ async function insertLine(parentId, line, postUser) {
 
   const newRow = body;
   const product = newRow?.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [newRow.product_id]);
+  const purchase_order = newRow?.purchase_order_id == null ? null : await db.get('SELECT * FROM purchase_orders WHERE id = ?', [newRow.purchase_order_id]);
 
   const info = await db.run(`INSERT INTO purchase_lines (${fields.join(', ')}) VALUES (${placeholders})`, values);
   // The line now has an id, and its own actions are entitled to it -
@@ -140,6 +151,7 @@ async function insertLine(parentId, line, postUser) {
   // line that caused it, addresses no row at all without this.
   newRow.id = info.lastInsertRowid;
       await db.run("UPDATE products SET stock = (stock + CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.quantity, newRow.product_id]);
+      await db.run("INSERT INTO supplier_ledger (credit, doc_no, doc_type, entry_date, memo, supplier_id) VALUES ((CAST(? AS INTEGER) * CAST(? AS DOUBLE PRECISION)), CAST(? AS TEXT), 'purchase', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (COALESCE(CAST(CAST(? AS INTEGER) AS TEXT), '') || COALESCE(CAST(' x ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS INTEGER))", [newRow.quantity, newRow.unit_cost, need(purchase_order, "purchase_lines", "purchase_order").po_no, newRow.quantity, need(product, "purchase_lines", "product").name, need(purchase_order, "purchase_lines", "purchase_order").supplier_id]);
       await postEntry({
         memo: ["Received ", newRow.quantity, " x ", need(product, "purchase_lines", "product").name].join(''),
         sourceTable: "purchase_lines",
@@ -174,8 +186,10 @@ async function updateLine(oldRow, line, postUser) {
 
 async function deleteLine(oldRow, postUser) {
   const product = oldRow?.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [oldRow.product_id]);
+  const purchase_order = oldRow?.purchase_order_id == null ? null : await db.get('SELECT * FROM purchase_orders WHERE id = ?', [oldRow.purchase_order_id]);
   await db.run(`DELETE FROM purchase_lines WHERE id = ?`, [oldRow.id]);
       await db.run("UPDATE products SET stock = (stock - CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.quantity, oldRow.product_id]);
+      await db.run("INSERT INTO supplier_ledger (debit, doc_no, doc_type, entry_date, memo, supplier_id) VALUES ((CAST(? AS INTEGER) * CAST(? AS DOUBLE PRECISION)), CAST(? AS TEXT), 'purchase_reversal', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (COALESCE(CAST('Removed ' AS TEXT), '') || COALESCE(CAST(CAST(? AS INTEGER) AS TEXT), '') || COALESCE(CAST(' x ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS INTEGER))", [oldRow.quantity, oldRow.unit_cost, need(purchase_order, "purchase_lines", "purchase_order").po_no, oldRow.quantity, need(product, "purchase_lines", "product").name, need(purchase_order, "purchase_lines", "purchase_order").supplier_id]);
       await postEntry({
         memo: ["Un-received ", oldRow.quantity, " x ", need(product, "purchase_lines", "product").name].join(''),
         sourceTable: "purchase_lines",
@@ -398,11 +412,22 @@ router.get('/:id', async (req, res) => {
   res.json(row);
 });
 
+// The states in which a purchase_orders record is finished: moved on by a
+// transition, never edited or deleted.
+const LOCKED = ["received", "cancelled"];
+
+// lockedState returns the record's state when it is a locked one.
+async function lockedState(id) {
+  const row = await db.get('SELECT status AS state FROM purchase_orders WHERE id = ?', [id]);
+  return row && LOCKED.includes(row.state) ? row.state : null;
+}
+
 router.post('/', async (req, res) => {
   if (permissionLevel('create', req.user.role) !== 'true') {
     return res.status(403).json({ error: 'forbidden' });
   }
   const body = { ...req.body };
+  blanksToNull(body);
   // Named so the document helpers and the handlers can share one
   // postSteps template: a line inserted through insertLine is module
   // scope and has no req.
@@ -486,6 +511,11 @@ router.put('/:id', async (req, res) => {
   const level = permissionLevel('update', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   const body = { ...req.body };
+  blanksToNull(body);
+  {
+    const state = await lockedState(req.params.id);
+    if (state) return res.status(409).json({ error: `this purchase order is ${state.replace(/_/g, ' ')}; it can no longer be changed` });
+  }
   // Named so the document helpers and the handlers can share one
   // postSteps template: a line inserted through insertLine is module
   // scope and has no req.
@@ -558,6 +588,10 @@ router.put('/:id', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   const level = permissionLevel('delete', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
+  {
+    const state = await lockedState(req.params.id);
+    if (state) return res.status(409).json({ error: `this purchase order is ${state.replace(/_/g, ' ')}; it can no longer be deleted` });
+  }
   const postUser = req.user;
   try {
     // Auditing a delete needs the row before it goes, so it is fetched
@@ -603,7 +637,13 @@ const TRANSITIONS = [
     roles: ["admin", "manager"],
   },
   {
-    from: "*",
+    from: "draft",
+    to: "cancelled",
+    label: "Cancel",
+    roles: ["admin", "manager"],
+  },
+  {
+    from: "ordered",
     to: "cancelled",
     label: "Cancel",
     roles: ["admin", "manager"],

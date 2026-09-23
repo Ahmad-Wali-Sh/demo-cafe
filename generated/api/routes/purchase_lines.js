@@ -211,11 +211,25 @@ router.get('/:id', async (req, res) => {
   res.json(row);
 });
 
+// These are the lines of a purchase_orders, and a purchase_orders in one of these
+// states is finished: its lines are not changed through this route either.
+const PARENT_LOCKED = ["received", "cancelled"];
+
+async function lockedParentState(parentId) {
+  if (parentId === null || parentId === undefined) return null;
+  const row = await db.get('SELECT status AS state FROM purchase_orders WHERE id = ?', [parentId]);
+  return row && PARENT_LOCKED.includes(row.state) ? row.state : null;
+}
+
 router.post('/', async (req, res) => {
   if (permissionLevel('create', req.user.role) !== 'true') {
     return res.status(403).json({ error: 'forbidden' });
   }
   const body = { ...req.body };
+  {
+    const state = await lockedParentState(body.purchase_order_id);
+    if (state) return res.status(409).json({ error: `this purchase order is ${state.replace(/_/g, ' ')}; its lines can no longer change` });
+  }
   // Named so the document helpers and the handlers can share one
   // postSteps template: a line inserted through insertLine is module
   // scope and has no req.
@@ -240,6 +254,7 @@ router.post('/', async (req, res) => {
     // to be written, not a re-fetched copy.
     const newRow = body;
     const product = newRow?.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [newRow.product_id]);
+    const purchase_order = newRow?.purchase_order_id == null ? null : await db.get('SELECT * FROM purchase_orders WHERE id = ?', [newRow.purchase_order_id]);
     const txn = async () => {
     return db.tx(async () => {
       const info = await insertRow();
@@ -251,6 +266,7 @@ router.post('/', async (req, res) => {
       // no row at all.
       newRow.id = info.lastInsertRowid;
       await db.run("UPDATE products SET stock = (stock + CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.quantity, newRow.product_id]);
+      await db.run("INSERT INTO supplier_ledger (credit, doc_no, doc_type, entry_date, memo, supplier_id) VALUES ((CAST(? AS INTEGER) * CAST(? AS DOUBLE PRECISION)), CAST(? AS TEXT), 'purchase', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (COALESCE(CAST(CAST(? AS INTEGER) AS TEXT), '') || COALESCE(CAST(' x ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS INTEGER))", [newRow.quantity, newRow.unit_cost, need(purchase_order, "purchase_lines", "purchase_order").po_no, newRow.quantity, need(product, "purchase_lines", "product").name, need(purchase_order, "purchase_lines", "purchase_order").supplier_id]);
       await postEntry({
         memo: ["Received ", newRow.quantity, " x ", need(product, "purchase_lines", "product").name].join(''),
         sourceTable: "purchase_lines",
@@ -287,6 +303,11 @@ router.put('/:id', async (req, res) => {
   const level = permissionLevel('update', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   const body = { ...req.body };
+  {
+    const line = await db.get('SELECT purchase_order_id FROM purchase_lines WHERE id = ?', [req.params.id]);
+    const state = (await lockedParentState(line?.purchase_order_id)) || (await lockedParentState(body.purchase_order_id));
+    if (state) return res.status(409).json({ error: `this purchase order is ${state.replace(/_/g, ' ')}; its lines can no longer change` });
+  }
   // Named so the document helpers and the handlers can share one
   // postSteps template: a line inserted through insertLine is module
   // scope and has no req.
@@ -328,6 +349,11 @@ router.put('/:id', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   const level = permissionLevel('delete', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
+  {
+    const line = await db.get('SELECT purchase_order_id FROM purchase_lines WHERE id = ?', [req.params.id]);
+    const state = await lockedParentState(line?.purchase_order_id);
+    if (state) return res.status(409).json({ error: `this purchase order is ${state.replace(/_/g, ' ')}; its lines can no longer change` });
+  }
   const postUser = req.user;
   try {
     const fetchParams = [req.params.id];
@@ -338,10 +364,12 @@ router.delete('/:id', async (req, res) => {
     const oldRow = await db.get(fetchSql, fetchParams);
     if (!oldRow) return res.status(404).json({ error: 'purchase_lines not found' });
     const product = oldRow?.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [oldRow.product_id]);
+    const purchase_order = oldRow?.purchase_order_id == null ? null : await db.get('SELECT * FROM purchase_orders WHERE id = ?', [oldRow.purchase_order_id]);
     const txn = async () => {
     return db.tx(async () => {
       const info = await db.run(DELETE_SQL, deleteParams(req.params.id));
       await db.run("UPDATE products SET stock = (stock - CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.quantity, oldRow.product_id]);
+      await db.run("INSERT INTO supplier_ledger (debit, doc_no, doc_type, entry_date, memo, supplier_id) VALUES ((CAST(? AS INTEGER) * CAST(? AS DOUBLE PRECISION)), CAST(? AS TEXT), 'purchase_reversal', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (COALESCE(CAST('Removed ' AS TEXT), '') || COALESCE(CAST(CAST(? AS INTEGER) AS TEXT), '') || COALESCE(CAST(' x ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS INTEGER))", [oldRow.quantity, oldRow.unit_cost, need(purchase_order, "purchase_lines", "purchase_order").po_no, oldRow.quantity, need(product, "purchase_lines", "product").name, need(purchase_order, "purchase_lines", "purchase_order").supplier_id]);
       await postEntry({
         memo: ["Un-received ", oldRow.quantity, " x ", need(product, "purchase_lines", "product").name].join(''),
         sourceTable: "purchase_lines",

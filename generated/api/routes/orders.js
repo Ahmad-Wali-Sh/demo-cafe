@@ -39,8 +39,18 @@ function need(row, table, relation) {
 
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "discount_percent", "note", "payment_method", "receipt_no", "service", "status", "customer_id", "dining_table_id", "served_by_id", "created_at", "updated_at", "(SELECT COUNT(*) FROM order_items WHERE order_items.order_id = orders.id) AS item_count", "(SELECT SUM((order_items.quantity * order_items.price)) FROM order_items WHERE order_items.order_id = orders.id) AS subtotal", "((SELECT SUM((order_items.quantity * order_items.price)) FROM order_items WHERE order_items.order_id = orders.id) * (1 - (CAST(orders.discount_percent AS DOUBLE PRECISION) / 100))) AS total", "(SELECT customers.name FROM customers WHERE customers.id = orders.customer_id) AS customer_label", "(SELECT dining_tables.name FROM dining_tables WHERE dining_tables.id = orders.dining_table_id) AS dining_table_label", "(SELECT users.name FROM users WHERE users.id = orders.served_by_id) AS served_by_label"];
-const WRITABLE_COLUMNS = ["discount_percent", "note", "payment_method", "service", "status", "customer_id", "dining_table_id", "served_by_id"];
+const SELECT_COLUMNS = ["id", "discount_percent", "note", "payment_method", "receipt_no", "service", "status", "cash_box_id", "customer_id", "dining_table_id", "served_by_id", "created_at", "updated_at", "(SELECT COUNT(*) FROM order_items WHERE order_items.order_id = orders.id) AS item_count", "(SELECT SUM((order_items.quantity * order_items.price)) FROM order_items WHERE order_items.order_id = orders.id) AS subtotal", "((SELECT SUM((order_items.quantity * order_items.price)) FROM order_items WHERE order_items.order_id = orders.id) * (1 - (CAST(orders.discount_percent AS DOUBLE PRECISION) / 100))) AS total", "(SELECT cash_boxes.name FROM cash_boxes WHERE cash_boxes.id = orders.cash_box_id) AS cash_box_label", "(SELECT customers.name FROM customers WHERE customers.id = orders.customer_id) AS customer_label", "(SELECT dining_tables.name FROM dining_tables WHERE dining_tables.id = orders.dining_table_id) AS dining_table_label", "(SELECT users.name FROM users WHERE users.id = orders.served_by_id) AS served_by_label"];
+const WRITABLE_COLUMNS = ["discount_percent", "note", "payment_method", "service", "status", "cash_box_id", "customer_id", "dining_table_id", "served_by_id"];
+
+// Optional text an untouched input sent as "" is stored as NULL: "" is a
+// value, and two records without a phone would otherwise collide on a
+// unique phone column.
+const BLANK_IS_NULL = ["note", "payment_method"];
+function blanksToNull(body) {
+  for (const c of BLANK_IS_NULL) {
+    if (typeof body[c] === 'string' && body[c].trim() === '') body[c] = null;
+  }
+}
 
 // The schema's own defaults, compiled.
 //
@@ -63,6 +73,16 @@ function applyDefaults(row) {
   }
 }
 
+// A relation that arrived empty starts from its table's default row -
+// the usual cash box, the walk-in customer. Only an EMPTY one: a choice
+// somebody made is never overruled.
+async function fillDefaultRows(row, companyId) {
+  if (row.cash_box_id === undefined || row.cash_box_id === null || row.cash_box_id === '') {
+    const found = await db.get("SELECT id FROM cash_boxes WHERE is_default = 1 ORDER BY id LIMIT 1", []);
+    if (found) row.cash_box_id = found.id;
+  }
+}
+
 // Allocated by the server, never accepted from a request body - which
 // is why they are a separate list rather than part of WRITABLE_COLUMNS.
 // A `manual: allow` one is absent because it IS writable: it is in that
@@ -72,7 +92,7 @@ const SEQUENCE_COLUMNS = ["receipt_no"];
 // Every name a row in the list response can be keyed by: real columns,
 // computed aliases, and joined <relation>_label columns alike. This is
 // the only set ?sort= is allowed to name.
-const SORTABLE_KEYS = new Set(["id", "discount_percent", "note", "payment_method", "receipt_no", "service", "status", "customer_id", "dining_table_id", "served_by_id", "created_at", "updated_at", "item_count", "subtotal", "total", "customer_label", "dining_table_label", "served_by_label"]);
+const SORTABLE_KEYS = new Set(["id", "discount_percent", "note", "payment_method", "receipt_no", "service", "status", "cash_box_id", "customer_id", "dining_table_id", "served_by_id", "created_at", "updated_at", "item_count", "subtotal", "total", "cash_box_label", "customer_label", "dining_table_label", "served_by_label"]);
 const SEARCH_COLUMNS = ["receipt_no", "note"];
 const DEFAULT_SORT = "created_at";
 const DEFAULT_DIR = "asc";
@@ -81,7 +101,7 @@ const DEFAULT_DIR = "asc";
 // rather than a no-op, so a typo'd filter never silently returns
 // unfiltered data. A table that declares no filters accepts no ?f[...]
 // at all - the empty set is a rule, not an absence of one.
-const FILTER_FIELDS = new Set(["status", "service", "payment_method", "dining_table", "created_at"]);
+const FILTER_FIELDS = new Set(["status", "service", "payment_method", "cash_box", "customer", "dining_table", "created_at"]);
 const SELECT_SQL = `SELECT ${SELECT_COLUMNS.join(', ')} FROM orders`;
 
 
@@ -308,6 +328,14 @@ function buildListQuery(req, level) {
       where.push('payment_method = ?');
       whereParams.push(stringValue(f['payment_method'], 'payment_method'));
     }
+    if (present(f['cash_box'])) {
+      where.push('cash_box_id = ?');
+      whereParams.push(numberValue(f['cash_box'], 'cash_box'));
+    }
+    if (present(f['customer'])) {
+      where.push('customer_id = ?');
+      whereParams.push(numberValue(f['customer'], 'customer'));
+    }
     if (present(f['dining_table'])) {
       where.push('dining_table_id = ?');
       whereParams.push(numberValue(f['dining_table'], 'dining_table'));
@@ -370,11 +398,12 @@ const EXPORT_COLUMNS = [
   { key: "status", label: "Status", kind: "enum" },
   { key: "service", label: "Service", kind: "enum" },
   { key: "dining_table_label", label: "Dining Table", kind: "string" },
+  { key: "customer_label", label: "Customer", kind: "string" },
   { key: "total", label: "Total", kind: "decimal" },
   { key: "served_by_label", label: "Served By", kind: "string" },
   { key: "created_at", label: "Created At", kind: "datetime" },
   { key: "payment_method", label: "Payment Method", kind: "enum" },
-  { key: "customer_label", label: "Customer", kind: "string" },
+  { key: "cash_box_label", label: "Cash Box", kind: "string" },
   { key: "item_count", label: "Item Count", kind: "int" },
 ];
 
@@ -460,6 +489,7 @@ router.post('/', async (req, res) => {
     return res.status(403).json({ error: 'forbidden' });
   }
   const body = { ...req.body };
+  blanksToNull(body);
   // Named so the document helpers and the handlers can share one
   // postSteps template: a line inserted through insertLine is module
   // scope and has no req.
@@ -468,6 +498,7 @@ router.post('/', async (req, res) => {
   // the client gets to submit - otherwise "own" permissions would mean
   // nothing.
   body['served_by_id'] = req.user.id;
+  await fillDefaultRows(body);
   let lines;
   try {
     lines = readLines(body) ?? [];
@@ -566,6 +597,7 @@ router.put('/:id', async (req, res) => {
   const level = permissionLevel('update', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   const body = { ...req.body };
+  blanksToNull(body);
   {
     const state = await lockedState(req.params.id);
     if (state) return res.status(409).json({ error: `this order is ${state.replace(/_/g, ' ')}; it can no longer be changed` });
@@ -616,6 +648,17 @@ router.put('/:id', async (req, res) => {
     const oldRow = await db.get(fetchSql, fetchParams);
     if (!oldRow) return res.status(404).json({ error: 'orders not found' });
     let newRow = { ...oldRow, ...body };
+    const cash_box = newRow?.cash_box_id == null ? null : await db.get('SELECT * FROM cash_boxes WHERE id = ?', [newRow.cash_box_id]);
+    const customer = newRow?.customer_id == null ? null : await db.get("SELECT id, address, credit_limit, email, loyalty_points, name, opening_balance, phone, created_at, updated_at, COALESCE((SELECT SUM(((customer_ledger.debit - customer_ledger.credit))) FROM customer_ledger WHERE customer_ledger.customer_id = customers.id), 0) AS balance, (CASE ((((CASE (customers.credit_limit > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (COALESCE((SELECT SUM(((customer_ledger.debit - customer_ledger.credit))) FROM customer_ledger WHERE customer_ledger.customer_id = customers.id), 0) > customers.credit_limit) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS over_limit, (CASE (COALESCE((SELECT SUM(((customer_ledger.debit - customer_ledger.credit))) FROM customer_ledger WHERE customer_ledger.customer_id = customers.id), 0) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS owes FROM customers WHERE id = ?", [newRow.customer_id]);
+    if (!(((((newRow.status !== "paid") || (oldRow.status === "paid")) || (newRow.payment_method !== "on_account")) || (newRow.customer_id != null)))) {
+      throw new Error("Pick the customer first - an order on account goes on somebody's tab");
+    }
+    if (!(((((newRow.status !== "paid") || (oldRow.status === "paid")) || (newRow.payment_method === "on_account")) || (newRow.cash_box_id != null)))) {
+      throw new Error("Which cash box did the money go into?");
+    }
+    if (!((((((newRow.status !== "paid") || (oldRow.status === "paid")) || (newRow.payment_method !== "on_account")) || (need(customer, "orders", "customer").credit_limit === 0)) || ((need(customer, "orders", "customer").balance + oldRow.total) <= need(customer, "orders", "customer").credit_limit)))) {
+      throw new Error("That would take this customer over their credit limit");
+    }
     // Header and lines move together or not at all.
     const txn = async () => {
     return db.tx(async () => {
@@ -634,9 +677,13 @@ router.put('/:id', async (req, res) => {
       // what will be committed - and so a guard further down that
       // rejects unwinds this read along with everything else.
       newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [oldRow.id]);
+      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.payment_method !== "on_account"))) await db.run("INSERT INTO cash_book (amount_in, cash_box_id, description, doc_no, doc_type, entry_date) VALUES (CAST(? AS DOUBLE PRECISION), CAST(? AS INTEGER), (COALESCE(CAST('Sale ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS TEXT), 'sale', to_char(CURRENT_DATE, 'YYYY-MM-DD'))", [newRow.total, newRow.cash_box_id, newRow.receipt_no, newRow.receipt_no]);
+      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.payment_method === "on_account"))) await db.run("INSERT INTO customer_ledger (customer_id, debit, doc_no, doc_type, entry_date, memo) VALUES (CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), CAST(? AS TEXT), 'sale', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (COALESCE(CAST('Order ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')))", [newRow.customer_id, newRow.total, newRow.receipt_no, newRow.receipt_no]);
       if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.service === "dine_in"))) await db.run("UPDATE dining_tables SET status = 'free' WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.dining_table_id]);
       if ((((newRow.status === "void") && (oldRow.status !== "void")) && (newRow.service === "dine_in"))) await db.run("UPDATE dining_tables SET status = 'free' WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.dining_table_id]);
-      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.payment_method === "cash"))) await postEntry({
+      if ((((newRow.status === "refunded") && (oldRow.status === "paid")) && (oldRow.payment_method !== "on_account"))) await db.run("INSERT INTO cash_book (amount_out, cash_box_id, description, doc_no, doc_type, entry_date) VALUES (CAST(? AS DOUBLE PRECISION), CAST(? AS INTEGER), (COALESCE(CAST('Refund ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS TEXT), 'refund', to_char(CURRENT_DATE, 'YYYY-MM-DD'))", [oldRow.total, oldRow.cash_box_id, newRow.receipt_no, newRow.receipt_no]);
+      if ((((newRow.status === "refunded") && (oldRow.status === "paid")) && (oldRow.payment_method === "on_account"))) await db.run("INSERT INTO customer_ledger (credit, customer_id, doc_no, doc_type, entry_date, memo) VALUES (CAST(? AS DOUBLE PRECISION), CAST(? AS INTEGER), CAST(? AS TEXT), 'refund', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (COALESCE(CAST('Refund ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')))", [oldRow.total, oldRow.customer_id, newRow.receipt_no, newRow.receipt_no]);
+      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.payment_method !== "on_account"))) await postEntry({
         memo: ["Sale ", newRow.receipt_no].join(''),
         sourceTable: "orders",
         sourceId: newRow.id,
@@ -646,12 +693,12 @@ router.put('/:id', async (req, res) => {
         // strings - and post() refuses the whole entry if they do not
         // balance, which rolls back the write that triggered it.
         lines: [
-          { account: "1000", debit: newRow.total },
+          { account: need(cash_box, "orders", "cash_box").account_code, debit: newRow.total },
           { account: "4000", credit: newRow.total },
         ],
       });
-      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.payment_method !== "cash"))) await postEntry({
-        memo: ["Sale ", newRow.receipt_no].join(''),
+      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.payment_method === "on_account"))) await postEntry({
+        memo: ["Sale on account ", newRow.receipt_no].join(''),
         sourceTable: "orders",
         sourceId: newRow.id,
         user: postUser,
@@ -660,11 +707,11 @@ router.put('/:id', async (req, res) => {
         // strings - and post() refuses the whole entry if they do not
         // balance, which rolls back the write that triggered it.
         lines: [
-          { account: "1100", debit: newRow.total },
+          { account: "1300", debit: newRow.total },
           { account: "4000", credit: newRow.total },
         ],
       });
-      if ((((newRow.status === "refunded") && (oldRow.status === "paid")) && (oldRow.payment_method === "cash"))) await postEntry({
+      if ((((newRow.status === "refunded") && (oldRow.status === "paid")) && (oldRow.payment_method !== "on_account"))) await postEntry({
         memo: ["Refund ", newRow.receipt_no].join(''),
         sourceTable: "orders",
         sourceId: newRow.id,
@@ -675,11 +722,11 @@ router.put('/:id', async (req, res) => {
         // balance, which rolls back the write that triggered it.
         lines: [
           { account: "4000", debit: oldRow.total },
-          { account: "1000", credit: oldRow.total },
+          { account: need(cash_box, "orders", "cash_box").account_code, credit: oldRow.total },
         ],
       });
-      if ((((newRow.status === "refunded") && (oldRow.status === "paid")) && (oldRow.payment_method !== "cash"))) await postEntry({
-        memo: ["Refund ", newRow.receipt_no].join(''),
+      if ((((newRow.status === "refunded") && (oldRow.status === "paid")) && (oldRow.payment_method === "on_account"))) await postEntry({
+        memo: ["Refund on account ", newRow.receipt_no].join(''),
         sourceTable: "orders",
         sourceId: newRow.id,
         user: postUser,
@@ -689,7 +736,7 @@ router.put('/:id', async (req, res) => {
         // balance, which rolls back the write that triggered it.
         lines: [
           { account: "4000", debit: oldRow.total },
-          { account: "1100", credit: oldRow.total },
+          { account: "1300", credit: oldRow.total },
         ],
       });
       // The header's diff only. A line-by-line record of the lines is a
@@ -757,7 +804,7 @@ const TRANSITIONS = [
     from: "open",
     to: "paid",
     label: "Take payment",
-    ask: [{ key: "payment_method", label: "Payment Method", kind: "enum", values: ["cash", "card", "mobile"] }],
+    ask: [{ key: "payment_method", labelKey: "orders.payment_method", label: "Payment Method", kind: "enum", values: ["cash", "card", "mobile", "on_account"] }, { key: "cash_box_id", labelKey: "orders.cash_box", label: "Cash Box", kind: "relation", table: "cash_boxes", show: "name", defaultFlag: "is_default", optional: true }],
     roles: ["admin", "manager", "cashier"],
     guard: (record) => ((record.item_count > 0)),
     error: "An order with nothing on it cannot be paid",
@@ -784,8 +831,16 @@ function askedValues(move, body) {
   const out = {};
   for (const f of move.ask ?? []) {
     const raw = body?.[f.key];
+    // An optional question left unanswered is written as empty.
+    if (f.optional && (raw === undefined || raw === null || raw === '')) {
+      out[f.key] = null;
+      continue;
+    }
     let value;
     switch (f.kind) {
+      case 'relation':
+        value = Number.isInteger(Number(raw)) && Number(raw) > 0 ? Number(raw) : undefined;
+        break;
       case 'enum':
         value = f.values.includes(raw) ? raw : undefined;
         break;
@@ -894,6 +949,17 @@ router.post('/:id/transition', async (req, res) => {
     // quietly turns into zero.
     const oldRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [req.params.id]);
     let newRow = { ...oldRow, ...values, status: to };
+    const cash_box = newRow?.cash_box_id == null ? null : await db.get('SELECT * FROM cash_boxes WHERE id = ?', [newRow.cash_box_id]);
+    const customer = newRow?.customer_id == null ? null : await db.get("SELECT id, address, credit_limit, email, loyalty_points, name, opening_balance, phone, created_at, updated_at, COALESCE((SELECT SUM(((customer_ledger.debit - customer_ledger.credit))) FROM customer_ledger WHERE customer_ledger.customer_id = customers.id), 0) AS balance, (CASE ((((CASE (customers.credit_limit > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (COALESCE((SELECT SUM(((customer_ledger.debit - customer_ledger.credit))) FROM customer_ledger WHERE customer_ledger.customer_id = customers.id), 0) > customers.credit_limit) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS over_limit, (CASE (COALESCE((SELECT SUM(((customer_ledger.debit - customer_ledger.credit))) FROM customer_ledger WHERE customer_ledger.customer_id = customers.id), 0) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS owes FROM customers WHERE id = ?", [newRow.customer_id]);
+    if (!(((((newRow.status !== "paid") || (oldRow.status === "paid")) || (newRow.payment_method !== "on_account")) || (newRow.customer_id != null)))) {
+      throw new Error("Pick the customer first - an order on account goes on somebody's tab");
+    }
+    if (!(((((newRow.status !== "paid") || (oldRow.status === "paid")) || (newRow.payment_method === "on_account")) || (newRow.cash_box_id != null)))) {
+      throw new Error("Which cash box did the money go into?");
+    }
+    if (!((((((newRow.status !== "paid") || (oldRow.status === "paid")) || (newRow.payment_method !== "on_account")) || (need(customer, "orders", "customer").credit_limit === 0)) || ((need(customer, "orders", "customer").balance + oldRow.total) <= need(customer, "orders", "customer").credit_limit)))) {
+      throw new Error("That would take this customer over their credit limit");
+    }
     const txn = async () => {
     return db.tx(async () => {
       await db.run(`UPDATE orders SET ${setSql} WHERE id = ?`, [...setParams, req.params.id]);
@@ -901,9 +967,13 @@ router.post('/:id/transition', async (req, res) => {
       // re-read with its full SELECT now that the state has changed.
       // Inside the transaction: what they see is what will be committed.
       newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [req.params.id]);
+      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.payment_method !== "on_account"))) await db.run("INSERT INTO cash_book (amount_in, cash_box_id, description, doc_no, doc_type, entry_date) VALUES (CAST(? AS DOUBLE PRECISION), CAST(? AS INTEGER), (COALESCE(CAST('Sale ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS TEXT), 'sale', to_char(CURRENT_DATE, 'YYYY-MM-DD'))", [newRow.total, newRow.cash_box_id, newRow.receipt_no, newRow.receipt_no]);
+      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.payment_method === "on_account"))) await db.run("INSERT INTO customer_ledger (customer_id, debit, doc_no, doc_type, entry_date, memo) VALUES (CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), CAST(? AS TEXT), 'sale', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (COALESCE(CAST('Order ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')))", [newRow.customer_id, newRow.total, newRow.receipt_no, newRow.receipt_no]);
       if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.service === "dine_in"))) await db.run("UPDATE dining_tables SET status = 'free' WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.dining_table_id]);
       if ((((newRow.status === "void") && (oldRow.status !== "void")) && (newRow.service === "dine_in"))) await db.run("UPDATE dining_tables SET status = 'free' WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.dining_table_id]);
-      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.payment_method === "cash"))) await postEntry({
+      if ((((newRow.status === "refunded") && (oldRow.status === "paid")) && (oldRow.payment_method !== "on_account"))) await db.run("INSERT INTO cash_book (amount_out, cash_box_id, description, doc_no, doc_type, entry_date) VALUES (CAST(? AS DOUBLE PRECISION), CAST(? AS INTEGER), (COALESCE(CAST('Refund ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS TEXT), 'refund', to_char(CURRENT_DATE, 'YYYY-MM-DD'))", [oldRow.total, oldRow.cash_box_id, newRow.receipt_no, newRow.receipt_no]);
+      if ((((newRow.status === "refunded") && (oldRow.status === "paid")) && (oldRow.payment_method === "on_account"))) await db.run("INSERT INTO customer_ledger (credit, customer_id, doc_no, doc_type, entry_date, memo) VALUES (CAST(? AS DOUBLE PRECISION), CAST(? AS INTEGER), CAST(? AS TEXT), 'refund', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (COALESCE(CAST('Refund ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')))", [oldRow.total, oldRow.customer_id, newRow.receipt_no, newRow.receipt_no]);
+      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.payment_method !== "on_account"))) await postEntry({
         memo: ["Sale ", newRow.receipt_no].join(''),
         sourceTable: "orders",
         sourceId: newRow.id,
@@ -913,12 +983,12 @@ router.post('/:id/transition', async (req, res) => {
         // strings - and post() refuses the whole entry if they do not
         // balance, which rolls back the write that triggered it.
         lines: [
-          { account: "1000", debit: newRow.total },
+          { account: need(cash_box, "orders", "cash_box").account_code, debit: newRow.total },
           { account: "4000", credit: newRow.total },
         ],
       });
-      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.payment_method !== "cash"))) await postEntry({
-        memo: ["Sale ", newRow.receipt_no].join(''),
+      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.payment_method === "on_account"))) await postEntry({
+        memo: ["Sale on account ", newRow.receipt_no].join(''),
         sourceTable: "orders",
         sourceId: newRow.id,
         user: postUser,
@@ -927,11 +997,11 @@ router.post('/:id/transition', async (req, res) => {
         // strings - and post() refuses the whole entry if they do not
         // balance, which rolls back the write that triggered it.
         lines: [
-          { account: "1100", debit: newRow.total },
+          { account: "1300", debit: newRow.total },
           { account: "4000", credit: newRow.total },
         ],
       });
-      if ((((newRow.status === "refunded") && (oldRow.status === "paid")) && (oldRow.payment_method === "cash"))) await postEntry({
+      if ((((newRow.status === "refunded") && (oldRow.status === "paid")) && (oldRow.payment_method !== "on_account"))) await postEntry({
         memo: ["Refund ", newRow.receipt_no].join(''),
         sourceTable: "orders",
         sourceId: newRow.id,
@@ -942,11 +1012,11 @@ router.post('/:id/transition', async (req, res) => {
         // balance, which rolls back the write that triggered it.
         lines: [
           { account: "4000", debit: oldRow.total },
-          { account: "1000", credit: oldRow.total },
+          { account: need(cash_box, "orders", "cash_box").account_code, credit: oldRow.total },
         ],
       });
-      if ((((newRow.status === "refunded") && (oldRow.status === "paid")) && (oldRow.payment_method !== "cash"))) await postEntry({
-        memo: ["Refund ", newRow.receipt_no].join(''),
+      if ((((newRow.status === "refunded") && (oldRow.status === "paid")) && (oldRow.payment_method === "on_account"))) await postEntry({
+        memo: ["Refund on account ", newRow.receipt_no].join(''),
         sourceTable: "orders",
         sourceId: newRow.id,
         user: postUser,
@@ -956,7 +1026,7 @@ router.post('/:id/transition', async (req, res) => {
         // balance, which rolls back the write that triggered it.
         lines: [
           { account: "4000", debit: oldRow.total },
-          { account: "1100", credit: oldRow.total },
+          { account: "1300", credit: oldRow.total },
         ],
       });
       // A state change is the most audit-worthy write this table has,

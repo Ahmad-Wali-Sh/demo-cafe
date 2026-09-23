@@ -26,6 +26,7 @@ import {
   Modal,
   SegmentedControl,
   Stack,
+  Switch,
   Table,
   Text,
   TextInput,
@@ -48,6 +49,9 @@ export default function Roles() {
   const { refresh } = useAuth();
   const [selected, setSelected] = useState(null);
   const [draft, setDraft] = useState(null);
+  // Which areas the role has (reports, accounting, audit, money), saved
+  // with its grid.
+  const [areasDraft, setAreasDraft] = useState({});
   const [error, setError] = useState(null);
   const [newOpen, setNewOpen] = useState(false);
   const [newName, setNewName] = useState('');
@@ -73,6 +77,7 @@ export default function Roles() {
   useEffect(() => {
     if (!role) return;
     setDraft(role.permissions ?? {});
+    setAreasDraft(role.areas ?? {});
     setError(null);
   }, [role?.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -80,10 +85,15 @@ export default function Roles() {
   // permission you needed to undo it is the only outcome that matters
   // here, and the server refuses it too.
   const isSelf = role?.name === currentRole;
-  const dirty = role && draft && JSON.stringify(draft) !== JSON.stringify(role.permissions ?? {});
+  const dirty =
+    role &&
+    draft &&
+    (JSON.stringify(draft) !== JSON.stringify(role.permissions ?? {}) ||
+      JSON.stringify(areasDraft) !== JSON.stringify(role.areas ?? {}));
+  const areas = data?.areas ?? [];
 
   const save = useMutation({
-    mutationFn: () => apiPut(`/roles/${role.name}`, { permissions: draft }),
+    mutationFn: () => apiPut(`/roles/${role.name}`, { permissions: draft, areas: areasDraft }),
     onSuccess: async () => {
       queryClient.invalidateQueries({ queryKey: ['roles'] });
       // Every permission-gated button in the app reads the session's own
@@ -334,6 +344,24 @@ export default function Roles() {
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
+
+          {/* Whole parts of the application, beside the tables: the
+              reporting area, the books, the audit log, and money anywhere
+              - the dashboard's revenue cards included. */}
+          {areas.length > 0 && (
+            <Stack gap="xs" mt="lg">
+              <Text fw={600}>{t('ui.role_areas', 'Areas')}</Text>
+              {areas.map((area) => (
+                <Switch
+                  key={area.name}
+                  label={t(`ui.area_${area.name}`, area.label)}
+                  checked={areasDraft[area.name] !== false}
+                  disabled={isSelf || role?.full_access}
+                  onChange={(e) => setAreasDraft((a) => ({ ...a, [area.name]: e.currentTarget.checked }))}
+                />
+              ))}
+            </Stack>
+          )}
         </Card>
       )}
 

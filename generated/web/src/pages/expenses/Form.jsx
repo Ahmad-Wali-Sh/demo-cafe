@@ -28,7 +28,7 @@ import DateField from '../../components/DateField.jsx';
 import DateTimeField from '../../components/DateTimeField.jsx';
 import LookupSelect from '../../components/LookupSelect.jsx';
 import { notifications } from '@mantine/notifications';
-import { IconAlertTriangle, IconArrowBackUp, IconCash, IconCopy, IconDeviceFloppy, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowBackUp, IconCopy, IconDeviceFloppy, IconPlus, IconReceipt, IconTrash, IconX } from '@tabler/icons-react';
 import { apiDelete, apiGet, apiPost, apiPut, apiUpload } from '../../api/client.js';
 import FileField from '../../components/FileField.jsx';
 import { formatValue } from '../../format.js';
@@ -45,9 +45,10 @@ const DEFAULT_VALUES = {
   description: '',
   amount: '',
   category: "other",
+  cash_box_id: null,
   date: new Date().toLocaleDateString('en-CA'),
-  receipt: '',
   supplier_id: null,
+  receipt: '',
 };
 
 // Validation mirrors the schema's own constraints, so the form refuses
@@ -90,7 +91,7 @@ function validate(values, t) {
 // company all still apply.
 const PREFILL = {
   expenses: {
-    fields: [["amount", "amount"], ["category", "category"], ["date", "date"], ["description", "description"], ["supplier_id", "supplier_id"]],
+    fields: [["amount", "amount"], ["category", "category"], ["date", "date"], ["description", "description"], ["cash_box_id", "cash_box_id"], ["supplier_id", "supplier_id"]],
   },
 };
 
@@ -245,7 +246,13 @@ function ExpensesFormInner({ initial, record, isNew, id, navigate, queryClient, 
   const canDelete = user?.permissions?.expenses?.delete !== 'false';
   const canUpdate = user?.permissions?.expenses?.update !== 'false';
 
+  // Set by "Save & new" just before it submits: after saving, the form
+  // empties itself for the next record instead of going back to the list.
+  const andNew = useRef(false);
+
   async function handleSubmit(values) {
+    const startNext = andNew.current;
+    andNew.current = false;
     setSaving(true);
     setFormError(null);
     try {
@@ -274,9 +281,17 @@ function ExpensesFormInner({ initial, record, isNew, id, navigate, queryClient, 
       notifications.show({
         color: 'teal',
         message: isNew
-          ? t('ui.record_created', '{record} created', { record: t("expenses", "Expense") })
+          ? t('ui.record_created', '{record} created', { record: t("record.expenses", "Expense") })
           : t('ui.saved', 'Saved'),
       });
+      if (startNext) {
+        form.setValues(initial);
+        form.resetDirty(initial);
+        setPendingFiles({});
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setTimeout(() => document.querySelector('form input:not([type=hidden]):not([disabled])')?.focus(), 50);
+        return;
+      }
       leave(saved);
     } catch (err) {
       // Without this the request just fails silently: an action guard
@@ -298,7 +313,7 @@ function ExpensesFormInner({ initial, record, isNew, id, navigate, queryClient, 
       notifications.show({
         color: 'teal',
         message: t('ui.record_deleted', '{record} deleted', {
-          record: t("expenses", "Expense"),
+          record: t("record.expenses", "Expense"),
         }),
       });
       leave(null);
@@ -318,10 +333,10 @@ function ExpensesFormInner({ initial, record, isNew, id, navigate, queryClient, 
   // glued to a table name: Persian puts them the other way round, and a
   // translator who is handed the halves cannot fix that.
   const newHeading = t('ui.new_record', 'New {record}', {
-    record: t("expenses", "Expense"),
+    record: t("record.expenses", "Expense"),
   });
   const numberedHeading = t('ui.record_number', '{record} #{id}', {
-    record: t("expenses", "Expense"),
+    record: t("record.expenses", "Expense"),
     id,
   });
   const heading = isNew ? newHeading : String(record?.description ?? numberedHeading);
@@ -350,7 +365,7 @@ function ExpensesFormInner({ initial, record, isNew, id, navigate, queryClient, 
       <PageHeader
         title={heading}
         color={"orange"}
-        icon={<IconCash size={22} stroke={1.7} />}
+        icon={<IconReceipt size={22} stroke={1.7} />}
         subtitle={isNew ? undefined : t('ui.editing', 'Editing this record')}
         actions={
           !isNew &&
@@ -408,6 +423,17 @@ function ExpensesFormInner({ initial, record, isNew, id, navigate, queryClient, 
               allowDeselect={ false }
               {...form.getInputProps("category")}
             />
+            <RelationSelect
+              table="cash_boxes"
+              labelKey="name"
+              label={t("expenses.cash_box", "Cash Box")}
+              required={ false }
+              value={form.values.cash_box_id}
+              error={form.errors.cash_box_id}
+              onChange={(v) => form.setFieldValue("cash_box_id", v)}
+              defaultFlag="is_default"
+              fillDefault={isNew}
+            />
             <DateField
               label={t("expenses.date", "Date")}
               required={ true }
@@ -415,6 +441,15 @@ function ExpensesFormInner({ initial, record, isNew, id, navigate, queryClient, 
               onChange={(v) => form.setFieldValue("date", v)}
               error={form.errors.date}
               />
+            <RelationSelect
+              table="suppliers"
+              labelKey="name"
+              label={t("expenses.supplier", "Supplier")}
+              required={ false }
+              value={form.values.supplier_id}
+              error={form.errors.supplier_id}
+              onChange={(v) => form.setFieldValue("supplier_id", v)}
+            />
             <FileField
               label={t("expenses.receipt", "Receipt")}
               column="receipt"
@@ -428,15 +463,6 @@ function ExpensesFormInner({ initial, record, isNew, id, navigate, queryClient, 
               required={ false }
               onPending={(file) => setPendingFiles((p) => ({ ...p, receipt: file }))}
               onUploaded={(updated) => setCurrent(updated)}
-            />
-            <RelationSelect
-              table="suppliers"
-              labelKey="name"
-              label={t("expenses.supplier", "Supplier")}
-              required={ false }
-              value={form.values.supplier_id}
-              error={form.errors.supplier_id}
-              onChange={(v) => form.setFieldValue("supplier_id", v)}
             />
           </SimpleGrid>
         </Card>
@@ -461,6 +487,20 @@ function ExpensesFormInner({ initial, record, isNew, id, navigate, queryClient, 
               >
                 {t('ui.save', 'Save')}
               </Button>
+              {isNew && !embedded && (
+                <Button
+                  type="button"
+                  variant="light"
+                  loading={saving}
+                  leftSection={<IconPlus size={16} />}
+                  onClick={() => {
+                    andNew.current = true;
+                    form.onSubmit(handleSubmit)();
+                  }}
+                >
+                  {t('ui.save_and_new', 'Save & new')}
+                </Button>
+              )}
               <Button
                 {...(embedded
                   ? { onClick: () => leave(null) }
@@ -493,7 +533,7 @@ function ExpensesFormInner({ initial, record, isNew, id, navigate, queryClient, 
       <Modal
         opened={confirmOpen}
         onClose={() => setConfirmOpen(false)}
-        title={t('ui.delete_record_confirm', 'Delete this {record}?', { record: t("expenses", "Expense") })}
+        title={t('ui.delete_record_confirm', 'Delete this {record}?', { record: t("record.expenses", "Expense") })}
         centered
       >
         <Stack gap="md">
@@ -551,7 +591,7 @@ function RelationSelect({ table, labelKey, label, required, value, error, onChan
   const manageable = canManage(table, user?.permissions);
 
   return (
-    <Group gap={4} align="flex-end" wrap="nowrap">
+    <Group gap={4} align="flex-end" wrap="nowrap" style={{ alignSelf: 'start' }}>
       <LookupSelect
         label={label}
         required={required}

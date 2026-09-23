@@ -28,8 +28,20 @@ import { Button, Group, Modal, Stack } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { IconPlus } from '@tabler/icons-react';
 import { useT } from './i18n.jsx';
+import CashBookList from './pages/cash_book/List.jsx';
+import CashBookForm from './pages/cash_book/Form.jsx';
+import CashBoxesList from './pages/cash_boxes/List.jsx';
+import CashBoxesForm from './pages/cash_boxes/Form.jsx';
+import CashCountsList from './pages/cash_counts/List.jsx';
+import CashCountsForm from './pages/cash_counts/Form.jsx';
+import CashTransfersList from './pages/cash_transfers/List.jsx';
+import CashTransfersForm from './pages/cash_transfers/Form.jsx';
 import CategoriesList from './pages/categories/List.jsx';
 import CategoriesForm from './pages/categories/Form.jsx';
+import CustomerLedgerList from './pages/customer_ledger/List.jsx';
+import CustomerLedgerForm from './pages/customer_ledger/Form.jsx';
+import CustomerPaymentsList from './pages/customer_payments/List.jsx';
+import CustomerPaymentsForm from './pages/customer_payments/Form.jsx';
 import CustomersList from './pages/customers/List.jsx';
 import CustomersForm from './pages/customers/Form.jsx';
 import DiningTablesList from './pages/dining_tables/List.jsx';
@@ -48,6 +60,10 @@ import ReservationsList from './pages/reservations/List.jsx';
 import ReservationsForm from './pages/reservations/Form.jsx';
 import ShiftsList from './pages/shifts/List.jsx';
 import ShiftsForm from './pages/shifts/Form.jsx';
+import SupplierLedgerList from './pages/supplier_ledger/List.jsx';
+import SupplierLedgerForm from './pages/supplier_ledger/Form.jsx';
+import SupplierPaymentsList from './pages/supplier_payments/List.jsx';
+import SupplierPaymentsForm from './pages/supplier_payments/Form.jsx';
 import SuppliersList from './pages/suppliers/List.jsx';
 import SuppliersForm from './pages/suppliers/Form.jsx';
 
@@ -60,11 +76,47 @@ import SuppliersForm from './pages/suppliers/Form.jsx';
 const DepthContext = createContext(0);
 
 export const MANAGERS = {
+  cash_book: {
+    title: "Cash Book",
+    titleKey: "cash_book",
+    List: CashBookList,
+    Form: CashBookForm,
+  },
+  cash_boxes: {
+    title: "Cash Boxes",
+    titleKey: "cash_boxes",
+    List: CashBoxesList,
+    Form: CashBoxesForm,
+  },
+  cash_counts: {
+    title: "Cash Counts",
+    titleKey: "cash_counts",
+    List: CashCountsList,
+    Form: CashCountsForm,
+  },
+  cash_transfers: {
+    title: "Cash Transfers",
+    titleKey: "cash_transfers",
+    List: CashTransfersList,
+    Form: CashTransfersForm,
+  },
   categories: {
     title: "Categories",
     titleKey: "categories",
     List: CategoriesList,
     Form: CategoriesForm,
+  },
+  customer_ledger: {
+    title: "Customer Ledger",
+    titleKey: "customer_ledger",
+    List: CustomerLedgerList,
+    Form: CustomerLedgerForm,
+  },
+  customer_payments: {
+    title: "Customer Payments",
+    titleKey: "customer_payments",
+    List: CustomerPaymentsList,
+    Form: CustomerPaymentsForm,
   },
   customers: {
     title: "Customers",
@@ -119,6 +171,18 @@ export const MANAGERS = {
     titleKey: "shifts",
     List: ShiftsList,
     Form: ShiftsForm,
+  },
+  supplier_ledger: {
+    title: "Supplier Ledger",
+    titleKey: "supplier_ledger",
+    List: SupplierLedgerList,
+    Form: SupplierLedgerForm,
+  },
+  supplier_payments: {
+    title: "Supplier Payments",
+    titleKey: "supplier_payments",
+    List: SupplierPaymentsList,
+    Form: SupplierPaymentsForm,
   },
   suppliers: {
     title: "Suppliers",

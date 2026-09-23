@@ -49,6 +49,28 @@ const RELATED = [
     ],
   },
   {
+    key: "customer_payments",
+    table: "customer_payments",
+    title: "Customer Payments",
+    columns: [
+      { key: "payment_no", labelKey: "customer_payments.payment_no", label: "Payment No", kind: "sequence", numeric: false },
+      { key: "payment_date", labelKey: "customer_payments.payment_date", label: "Payment Date", kind: "date", numeric: false },
+      { key: "customer_label", labelKey: "customer_payments.customer", label: "Customer", kind: "string", numeric: false },
+      { key: "amount", labelKey: "customer_payments.amount", label: "Amount", kind: "decimal", numeric: true },
+    ],
+  },
+  {
+    key: "ledger_entries",
+    table: "customer_ledger",
+    title: "Ledger Entries",
+    columns: [
+      { key: "entry_date", labelKey: "customer_ledger.entry_date", label: "Entry Date", kind: "date", numeric: false },
+      { key: "customer_label", labelKey: "customer_ledger.customer", label: "Customer", kind: "string", numeric: false },
+      { key: "doc_type", labelKey: "customer_ledger.doc_type", label: "Doc Type", kind: "enum", numeric: false },
+      { key: "doc_no", labelKey: "customer_ledger.doc_no", label: "Doc No", kind: "string", numeric: false },
+    ],
+  },
+  {
     key: "reservations",
     table: "reservations",
     title: "Reservations",
@@ -174,6 +196,7 @@ export default function CustomersDetail() {
             {formatValue(record?.name, "string") || '—'}
           </Title>
           <Text c="dimmed">{formatValue(record?.phone, "string")}</Text>
+          <Text c="dimmed">{formatValue(record?.balance, "decimal")}</Text>
         </Stack>
       </Box>
 
@@ -207,11 +230,33 @@ export default function CustomersDetail() {
         <Box className="detail-fields">
           <Box>
             <Text component="div" className="detail-field-label">
-              {t("customers.credit", "Credit")}
+              {t("customers.balance", "Balance")}
             </Text>
             <Text mt={2} className={"decimal" === 'int' || "decimal" === 'decimal' ? 'numeric-cell' : undefined}>
-              {formatValue(record?.credit, "decimal") || '—'}
+              {formatValue(record?.balance, "decimal") || '—'}
             </Text>
+          </Box>
+          <Box>
+            <Text component="div" className="detail-field-label">
+              {t("customers.opening_balance", "Opening Balance")}
+            </Text>
+            <Text mt={2} className={"decimal" === 'int' || "decimal" === 'decimal' ? 'numeric-cell' : undefined}>
+              {formatValue(record?.opening_balance, "decimal") || '—'}
+            </Text>
+          </Box>
+          <Box>
+            <Text component="div" className="detail-field-label">
+              {t("customers.credit_limit", "Credit Limit")}
+            </Text>
+            <Text mt={2} className={"decimal" === 'int' || "decimal" === 'decimal' ? 'numeric-cell' : undefined}>
+              {formatValue(record?.credit_limit, "decimal") || '—'}
+            </Text>
+          </Box>
+          <Box>
+            <Text component="div" className="detail-field-label">
+              {t("customers.over_limit", "Over Limit")}
+            </Text>
+            <Text mt={2}>{record?.over_limit ? t('ui.yes', 'Yes') : t('ui.no', 'No')}</Text>
           </Box>
           <Box>
             <Text component="div" className="detail-field-label">
@@ -252,7 +297,7 @@ export default function CustomersDetail() {
       <Modal
         opened={confirmOpen}
         onClose={() => setConfirmOpen(false)}
-        title={t('ui.delete_record_confirm', 'Delete this {record}?', { record: t("customers", "Customer") })}
+        title={t('ui.delete_record_confirm', 'Delete this {record}?', { record: t("record.customers", "Customer") })}
       >
         <Stack gap="md">
           <Text size="sm">

@@ -16,6 +16,11 @@ const router = express.Router();
 
 // Each view, and how many blocks it has and which field keys each may hide.
 const VIEWS = {
+  "customer_payments.receipt": [
+    [],
+    ["payment_no", "payment_date", "customer_label", "amount", "cash_box_label"],
+    [],
+  ],
   "orders.kitchen": [
     ["receipt_no", "service", "dining_table_label", "served_by_label", "created_at"],
     ["product_label", "quantity"],
@@ -23,7 +28,7 @@ const VIEWS = {
   ],
   "orders.receipt": [
     [],
-    ["receipt_no", "created_at", "dining_table_label", "customer_label", "payment_method"],
+    ["receipt_no", "created_at", "dining_table_label", "customer_label", "payment_method", "served_by_label"],
     ["product_label", "quantity", "price"],
     ["subtotal", "total"],
     [],

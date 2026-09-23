@@ -68,13 +68,13 @@ const COLUMNS = [
     isLink: false,
   },
   {
-    key: "email",
+    key: "balance",
     // labelKey is what a translation overrides; label is the English
     // text the schema produced, used when there is no translation.
-    labelKey: "suppliers.email",
-    label: "Email",
-    kind: "string",
-    numeric: false,
+    labelKey: "suppliers.balance",
+    label: "Balance",
+    kind: "decimal",
+    numeric: true,
     isLink: false,
   },
 ];

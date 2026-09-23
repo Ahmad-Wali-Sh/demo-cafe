@@ -23,11 +23,13 @@ const COLUMNS = [
   { key: "description", labelKey: "expenses.description", label: "Description", kind: "string", numeric: false },
   { key: "amount", labelKey: "expenses.amount", label: "Amount", kind: "decimal", numeric: true },
   { key: "category", labelKey: "expenses.category", label: "Category", kind: "enum", numeric: false },
+  { key: "cash_box_label", labelKey: "expenses.cash_box", label: "Cash Box", kind: "string", numeric: false },
   { key: "supplier_label", labelKey: "expenses.supplier", label: "Supplier", kind: "string", numeric: false },
 ];
 
 const FILTERS = [
   { field: "category", labelKey: "expenses.category", label: "Category", type: "select" },
+  { field: "cash_box", labelKey: "expenses.cash_box", label: "Cash Box", type: "select" },
   { field: "supplier", labelKey: "expenses.supplier", label: "Supplier", type: "select" },
   { field: "date", labelKey: "expenses.date", label: "Date", type: "date_range" },
   { field: "amount", labelKey: "expenses.amount", label: "Amount", type: "range" },

@@ -38,12 +38,13 @@ import {
 } from '@mantine/core';
 import { useDebouncedValue, useMediaQuery } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { IconAlertTriangle, IconCashRegister, IconCheck, IconList, IconMinus, IconPlus, IconReceipt, IconSearch, IconSend, IconShoppingCart, IconTrash, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconCash, IconCashRegister, IconCheck, IconList, IconMinus, IconPlus, IconReceipt, IconSearch, IconSend, IconShoppingCart, IconTrash, IconX } from '@tabler/icons-react';
 import { apiGet, apiPost, fileUrl } from '../../api/client.js';
 import { formatDecimal } from '../../format.js';
 import { accentVars, styleTokens } from '../../theme.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import LookupSelect from '../../components/LookupSelect.jsx';
+import { ManageButton, canManage } from '../../managers.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import { useT } from '../../i18n.jsx';
 import { AskInput, humanizeValue } from '../../components/TransitionBar.jsx';
@@ -63,12 +64,24 @@ const SETTLE = {
   labelKey: "transition.orders.open.paid",
   label: "Take payment",
   roles: ["admin", "manager", "cashier"],
-  ask: [{ key: "payment_method", labelKey: "orders.payment_method", label: "Payment Method", kind: "enum", values: ["cash", "card", "mobile"] }],
+  ask: [{ key: "payment_method", labelKey: "orders.payment_method", label: "Payment Method", kind: "enum", values: ["cash", "card", "mobile", "on_account"] }, { key: "cash_box_id", labelKey: "orders.cash_box", label: "Cash Box", kind: "relation", table: "cash_boxes", show: "name", defaultFlag: "is_default", optional: true }],
 };
 
 function firstAnswers() {
   return Object.fromEntries(SETTLE.ask.map((f) => [f.key, f.kind === 'enum' ? f.values[0] : f.kind === 'boolean' ? false : '']));
 }
+// A new order's header: every field at its default. Used for the first
+// order and again after each one is sent or paid, so nothing from the
+// last table or customer carries into the next.
+function freshHeader() {
+  return {
+    service: "dine_in",
+    dining_table_id: null,
+    customer_id: null,
+    note: '',
+  };
+}
+
 export default function OrdersPOS() {
   const t = useT();
   const navigate = useNavigate();
@@ -88,12 +101,7 @@ export default function OrdersPOS() {
   const [cartOpen, setCartOpen] = useState(false);
 
   const [cart, setCart] = useState([]);
-  const [header, setHeader] = useState({
-    service: "dine_in",
-    dining_table_id: null,
-    customer_id: null,
-    note: '',
-  });
+  const [header, setHeader] = useState(freshHeader);
   const [search, setSearch] = useState('');
   const [debouncedSearch] = useDebouncedValue(search, 120);
   // Which tile the keyboard is on. -1 means "nothing selected yet",
@@ -143,6 +151,7 @@ export default function OrdersPOS() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalog, term, group]);
+  const withThumbs = useMemo(() => catalog.some((row) => row.photo), [catalog]);
 
   // A new result set invalidates the old selection: index 4 of the
   // previous list is a different thing from index 4 of this one, and
@@ -323,7 +332,12 @@ export default function OrdersPOS() {
   function afterSave() {
     queryClient.invalidateQueries({ queryKey: ["orders"] });
     queryClient.invalidateQueries({ queryKey: ["products"] });
+    // Everything back to a new order: the lines, the table, the customer,
+    // the note, the search and the payment answers.
     setCart([]);
+    setHeader(freshHeader());
+    setSearch('');
+    setGroup('all');
     setTenderOpen(false);
     setTendered('');
     setCartOpen(false);
@@ -422,22 +436,36 @@ export default function OrdersPOS() {
           onChange={(v) => setHeader((h) => ({ ...h, service: v ?? '' }))}
           size="sm"
         />
-        <LookupSelect
-          label={t("orders.dining_table", "Dining Table")}
-          data={ dining_table_idOptions}
-          value={header.dining_table_id == null ? null : String(header.dining_table_id)}
-          onChange={(v) => setHeader((h) => ({ ...h, dining_table_id: v == null ? null : Number(v) }))}
-          clearable
-          size="sm"
-        />
-        <LookupSelect
-          label={t("orders.customer", "Customer")}
-          data={ customer_idOptions}
-          value={header.customer_id == null ? null : String(header.customer_id)}
-          onChange={(v) => setHeader((h) => ({ ...h, customer_id: v == null ? null : Number(v) }))}
-          clearable
-          size="sm"
-        />
+        <Group gap={4} align="flex-end" wrap="nowrap">
+          <LookupSelect
+            label={t("orders.dining_table", "Dining Table")}
+            data={ dining_table_idOptions}
+            value={header.dining_table_id == null ? null : String(header.dining_table_id)}
+            onChange={(v) => setHeader((h) => ({ ...h, dining_table_id: v == null ? null : Number(v) }))}
+            clearable
+            size="sm"
+            style={{ flex: 1, minWidth: 0 }}
+          />
+          {/* A new customer, created and picked without leaving the order. */}
+          {canManage("dining_tables", user?.permissions) && (
+            <ManageButton table={"dining_tables"} onPicked={(row) => setHeader((h) => ({ ...h, dining_table_id: row.id }))} />
+          )}
+        </Group>
+        <Group gap={4} align="flex-end" wrap="nowrap">
+          <LookupSelect
+            label={t("orders.customer", "Customer")}
+            data={ customer_idOptions}
+            value={header.customer_id == null ? null : String(header.customer_id)}
+            onChange={(v) => setHeader((h) => ({ ...h, customer_id: v == null ? null : Number(v) }))}
+            clearable
+            size="sm"
+            style={{ flex: 1, minWidth: 0 }}
+          />
+          {/* A new customer, created and picked without leaving the order. */}
+          {canManage("customers", user?.permissions) && (
+            <ManageButton table={"customers"} onPicked={(row) => setHeader((h) => ({ ...h, customer_id: row.id }))} />
+          )}
+        </Group>
         <TextInput
           label={t("orders.note", "Note")}
           value={header.note ?? ''}
@@ -548,9 +576,16 @@ export default function OrdersPOS() {
         icon={<IconCashRegister size={22} stroke={1.7} />}
         subtitle={t('ui.pos_subtitle', 'Ring up a sale. Start typing to search.')}
         actions={
-          <Button component={Link} to="/orders/list" variant="default" leftSection={<IconList size={16} />}>
-            {t('ui.all_of', 'All {records}', { records: t("orders", "Orders") })}
-          </Button>
+          <>
+            {canSettle && (
+              <Button component={Link} to="/orders/pay" color="green" variant="light" leftSection={<IconCash size={16} />}>
+                {t('ui.pay_orders', 'Pay orders')}
+              </Button>
+            )}
+            <Button component={Link} to="/orders/list" variant="default" leftSection={<IconList size={16} />}>
+              {t('ui.all_of', 'All {records}', { records: t("orders", "Orders") })}
+            </Button>
+          </>
         }
       />
 
@@ -627,12 +662,16 @@ export default function OrdersPOS() {
             </Paper>
           ) : (
             <Box className="pos-grid" ref={gridRef}>
+              {/* An empty picture box on every tile of a menu with no
+                  pictures is only a taller tile; it holds the row
+                  heights even once some items have one. */}
               {visible.map((row, index) => (
                 <Tile
                   key={row.id}
                   row={row}
                   focused={index === focus}
                   onAdd={() => pick(row)}
+                  withThumbs={withThumbs}
                 />
               ))}
             </Box>
@@ -669,7 +708,8 @@ export default function OrdersPOS() {
         onClose={() => setCartOpen(false)}
         position="bottom"
         size="90%"
-        padding="sm"
+        padding="lg"
+        radius="lg"
         // The panel carries its own "Cart" heading.
         aria-label={t('ui.cart', 'Cart')}
       >
@@ -749,7 +789,7 @@ export default function OrdersPOS() {
   );
 }
 
-function Tile({ row, onAdd, focused }) {
+function Tile({ row, onAdd, focused, withThumbs }) {
   const badge = row.stock;
   // A tile for something with none left is visibly not for sale. The
   // server's own guard is what actually refuses it - this only saves the
@@ -772,9 +812,9 @@ function Tile({ row, onAdd, focused }) {
     >
       {row.photo ? (
         <Image src={fileUrl(row.photo)} className="pos-tile-thumb" alt="" />
-      ) : (
+      ) : withThumbs ? (
         <Box className="pos-tile-thumb" />
-      )}
+      ) : null}
       <Text fw={600} size="sm" lineClamp={2} style={{ flex: 1 }}>
         {row.name}
       </Text>

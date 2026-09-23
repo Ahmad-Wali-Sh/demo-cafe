@@ -298,6 +298,21 @@ async function seedIfEmpty(table, columns, rows) {
   });
 }
 
+// seedMissing is seedIfEmpty for a table whose rows are named by a key -
+// the chart of accounts: each row goes in unless its key is already
+// there, on every start. An account added to the schema reaches a
+// database already in use; one the owner renamed stays renamed.
+async function seedMissing(table, columns, key, rows) {
+  const k = columns.indexOf(key);
+  const placeholders = columns.map(() => '?').join(', ');
+  await db.tx(async () => {
+    for (const row of await rows()) {
+      const exists = await db.get(`SELECT 1 AS found FROM ${table} WHERE ${key} = ?`, [row[k]]);
+      if (!exists) await db.run(`INSERT INTO ${table} (${columns.join(', ')}) VALUES (${placeholders})`, row);
+    }
+  });
+}
+
 
 // The bootstrap accounts.
 //
@@ -357,7 +372,13 @@ async function seed() {
     ["waiter"],
   ]);
   await seedIfEmpty("role_permissions", ["role_id", "table_name", "can_create", "can_read", "can_update", "can_delete"], async () => [
+    [1, "cash_book", "true", "true", "true", "true"],
+    [1, "cash_boxes", "true", "true", "true", "true"],
+    [1, "cash_counts", "true", "true", "true", "true"],
+    [1, "cash_transfers", "true", "true", "true", "true"],
     [1, "categories", "true", "true", "true", "true"],
+    [1, "customer_ledger", "true", "true", "true", "true"],
+    [1, "customer_payments", "true", "true", "true", "true"],
     [1, "customers", "true", "true", "true", "true"],
     [1, "dining_tables", "true", "true", "true", "true"],
     [1, "expenses", "true", "true", "true", "true"],
@@ -370,11 +391,20 @@ async function seed() {
     [1, "reservations", "true", "true", "true", "true"],
     [1, "settings", "true", "true", "true", "true"],
     [1, "shifts", "true", "true", "true", "true"],
+    [1, "supplier_ledger", "true", "true", "true", "true"],
+    [1, "supplier_payments", "true", "true", "true", "true"],
     [1, "suppliers", "true", "true", "true", "true"],
     [1, "users", "true", "true", "true", "true"],
+    [2, "cash_book", "false", "true", "false", "false"],
+    [2, "cash_boxes", "false", "true", "false", "false"],
+    [2, "cash_counts", "true", "true", "false", "false"],
+    [2, "cash_transfers", "true", "true", "false", "false"],
     [2, "categories", "false", "true", "false", "false"],
+    [2, "customer_ledger", "false", "true", "false", "false"],
+    [2, "customer_payments", "true", "true", "false", "false"],
     [2, "customers", "true", "true", "true", "false"],
     [2, "dining_tables", "false", "true", "true", "false"],
+    [2, "expenses", "true", "true", "false", "false"],
     [2, "maintenance", "true", "true", "true", "false"],
     [2, "order_items", "true", "true", "true", "true"],
     [2, "orders", "true", "true", "true", "false"],
@@ -383,10 +413,16 @@ async function seed() {
     [2, "settings", "false", "true", "false", "false"],
     [2, "shifts", "false", "true", "false", "false"],
     [2, "users", "false", "own", "own", "false"],
+    [3, "cash_book", "false", "true", "false", "false"],
+    [3, "cash_boxes", "true", "true", "true", "false"],
+    [3, "cash_counts", "true", "true", "false", "false"],
+    [3, "cash_transfers", "true", "true", "true", "true"],
     [3, "categories", "true", "true", "true", "false"],
+    [3, "customer_ledger", "false", "true", "false", "false"],
+    [3, "customer_payments", "true", "true", "true", "true"],
     [3, "customers", "true", "true", "true", "true"],
     [3, "dining_tables", "true", "true", "true", "false"],
-    [3, "expenses", "true", "true", "true", "false"],
+    [3, "expenses", "true", "true", "true", "true"],
     [3, "maintenance", "true", "true", "true", "false"],
     [3, "order_items", "true", "true", "true", "true"],
     [3, "orders", "true", "true", "true", "true"],
@@ -396,6 +432,8 @@ async function seed() {
     [3, "reservations", "true", "true", "true", "true"],
     [3, "settings", "false", "true", "true", "false"],
     [3, "shifts", "true", "true", "true", "true"],
+    [3, "supplier_ledger", "false", "true", "false", "false"],
+    [3, "supplier_payments", "true", "true", "true", "true"],
     [3, "suppliers", "true", "true", "true", "false"],
     [3, "users", "false", "own", "own", "false"],
     [4, "categories", "false", "true", "false", "false"],
@@ -410,10 +448,12 @@ async function seed() {
     [4, "shifts", "false", "true", "false", "false"],
     [4, "users", "false", "own", "own", "false"],
   ]);
-  await seedIfEmpty("accounts", ["code", "name", "type", "parent_code"], async () => [
+  await seedMissing("accounts", ["code", "name", "type", "parent_code"], "code", async () => [
     ["1000", "Cash", "asset", null],
+    ["1010", "Safe", "asset", null],
     ["1100", "Card and mobile", "asset", null],
     ["1200", "Inventory", "asset", null],
+    ["1300", "Customer accounts", "asset", null],
     ["2000", "Accounts Payable", "liability", null],
     ["3000", "Owner Equity", "equity", null],
     ["4000", "Sales Revenue", "revenue", null],
@@ -422,9 +462,15 @@ async function seed() {
     ["5200", "Utilities", "expense", "5000"],
     ["5300", "Wages", "expense", "5000"],
     ["5400", "Supplies", "expense", "5000"],
+    ["5500", "Cash over and short", "expense", "5000"],
   ]);
   await seedIfEmpty("settings", ["id", "app_name", "address", "phone", "currency", "low_stock_threshold", "receipt_footer"], async () => [
     [1, "Herat Cafe", "Chowk-e-Gulha, Herat", "+93 700 000 000", "AFN", 5, "Thank you - see you again soon."],
+  ]);
+  await seedIfEmpty("cash_boxes", ["account_code", "active", "is_default", "kind", "name", "opening_balance"], async () => [
+    ["1000", true, true, "cash", "Counter drawer", 2000],
+    ["1100", true, false, "card_mobile", "Card and mobile", 0],
+    ["1010", true, false, "safe", "Safe", 150000],
   ]);
   await seedIfEmpty("categories", ["name"], async () => [
     ["Hot drinks"],
@@ -433,12 +479,16 @@ async function seed() {
     ["Breakfast"],
     ["Snacks"],
   ]);
-  await seedIfEmpty("customers", ["address", "credit", "email", "loyalty_points", "name", "phone"], async () => [
-    [null, 0, "zainab@example.af", 120, "Zainab Rahimi", "0790 111 111"],
-    [null, 450, null, 45, "Omid Sherzai", "0790 222 222"],
-    [null, 0, null, 0, "Laila Noori", "0790 333 333"],
-    [null, 1200, null, 210, "Hamid Farahi", "0790 444 444"],
-    [null, 0, null, 30, "Maryam Sadat", "0790 555 555"],
+  await seedIfEmpty("customers", ["address", "credit_limit", "email", "loyalty_points", "name", "opening_balance", "phone"], async () => [
+    [null, 0, "zainab@example.af", 120, "Zainab Rahimi", 0, "0790 111 111"],
+    [null, 3000, null, 45, "Omid Sherzai", 450, "0790 222 222"],
+    [null, 0, null, 0, "Laila Noori", 0, "0790 333 333"],
+    [null, 5000, null, 210, "Hamid Farahi", 1200, "0790 444 444"],
+    [null, 0, null, 30, "Maryam Sadat", 0, "0790 555 555"],
+  ]);
+  await seedIfEmpty("customer_ledger", ["credit", "debit", "doc_no", "doc_type", "entry_date", "memo", "customer_id"], async () => [
+    [0, 450, null, "opening", "2026-09-01", "Opening tab", 2],
+    [0, 1200, null, "opening", "2026-09-01", "Opening tab", 4],
   ]);
   await seedIfEmpty("dining_tables", ["area", "name", "seats", "status"], async () => [
     ["window", "T1", 2, "free"],
@@ -475,12 +525,41 @@ async function seed() {
   ]);
 }
 
+// The parts of the app a role is kept out of, from roles: in app.yaml.
+// Stored as "@<area>" rows of role_permissions, and - unlike the table
+// grants, seeded once into an empty table - added on every start to a
+// database that lacks them, so an app updated to a schema that closes an
+// area to a role closes it. A row that is already there is the
+// administrator's decision from Settings > Roles and is left alone.
+const AREA_SEEDS = [
+  ["cashier", "@accounting", 'false'],
+  ["cashier", "@audit", 'false'],
+  ["manager", "@accounting", 'false'],
+  ["waiter", "@accounting", 'false'],
+  ["waiter", "@audit", 'false'],
+  ["waiter", "@money", 'false'],
+  ["waiter", "@reports", 'false'],
+];
+
+async function seedAreas() {
+  for (const [role, area, allowed] of AREA_SEEDS) {
+    await db.run(
+      `INSERT INTO role_permissions (role_id, table_name, can_create, can_read, can_update, can_delete)
+       SELECT r.id, ?, 'false', ?, 'false', 'false' FROM roles r
+       WHERE r.name = ? AND NOT EXISTS (
+         SELECT 1 FROM role_permissions p WHERE p.role_id = r.id AND p.table_name = ?)`,
+      [area, allowed, role, area],
+    );
+  }
+}
+
 // ready settles once the database is migrated and seeded. server.js
 // awaits it before it listens, so no request can arrive at a table that
 // is still being created.
 const ready = (async () => {
   await runMigrations();
   await seed();
+  await seedAreas();
   await seedUsers();
   await warnDefaultPassword();
 })();

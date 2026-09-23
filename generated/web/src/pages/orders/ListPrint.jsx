@@ -23,11 +23,12 @@ const COLUMNS = [
   { key: "status", labelKey: "orders.status", label: "Status", kind: "enum", numeric: false },
   { key: "service", labelKey: "orders.service", label: "Service", kind: "enum", numeric: false },
   { key: "dining_table_label", labelKey: "orders.dining_table", label: "Dining Table", kind: "string", numeric: false },
+  { key: "customer_label", labelKey: "orders.customer", label: "Customer", kind: "string", numeric: false },
   { key: "total", labelKey: "orders.total", label: "Total", kind: "decimal", numeric: true },
   { key: "served_by_label", labelKey: "orders.served_by", label: "Served By", kind: "string", numeric: false },
   { key: "created_at", labelKey: "ui.created_at", label: "Created At", kind: "datetime", numeric: false },
   { key: "payment_method", labelKey: "orders.payment_method", label: "Payment Method", kind: "enum", numeric: false },
-  { key: "customer_label", labelKey: "orders.customer", label: "Customer", kind: "string", numeric: false },
+  { key: "cash_box_label", labelKey: "orders.cash_box", label: "Cash Box", kind: "string", numeric: false },
   { key: "item_count", labelKey: "orders.item_count", label: "Item Count", kind: "int", numeric: true },
 ];
 
@@ -35,6 +36,8 @@ const FILTERS = [
   { field: "status", labelKey: "orders.status", label: "Status", type: "select" },
   { field: "service", labelKey: "orders.service", label: "Service", type: "select" },
   { field: "payment_method", labelKey: "orders.payment_method", label: "Payment Method", type: "select" },
+  { field: "cash_box", labelKey: "orders.cash_box", label: "Cash Box", type: "select" },
+  { field: "customer", labelKey: "orders.customer", label: "Customer", type: "select" },
   { field: "dining_table", labelKey: "orders.dining_table", label: "Dining Table", type: "select" },
   { field: "created_at", labelKey: "orders.created_at", label: "Created At", type: "date_range" },
 ];

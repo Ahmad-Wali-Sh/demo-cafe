@@ -77,8 +77,10 @@ const ACCOUNT_TYPES = ['asset', 'liability', 'equity', 'revenue', 'expense'];
 // read the live table, which is what an accountant may have added to.
 const ACCOUNTS = [
   { code: "1000", name: "Cash", type: "asset", debitNormal: true },
+  { code: "1010", name: "Safe", type: "asset", debitNormal: true },
   { code: "1100", name: "Card and mobile", type: "asset", debitNormal: true },
   { code: "1200", name: "Inventory", type: "asset", debitNormal: true },
+  { code: "1300", name: "Customer accounts", type: "asset", debitNormal: true },
   { code: "2000", name: "Accounts Payable", type: "liability", debitNormal: false },
   { code: "3000", name: "Owner Equity", type: "equity", debitNormal: false },
   { code: "4000", name: "Sales Revenue", type: "revenue", debitNormal: false },
@@ -87,6 +89,7 @@ const ACCOUNTS = [
   { code: "5200", name: "Utilities", type: "expense", debitNormal: true },
   { code: "5300", name: "Wages", type: "expense", debitNormal: true },
   { code: "5400", name: "Supplies", type: "expense", debitNormal: true },
+  { code: "5500", name: "Cash over and short", type: "expense", debitNormal: true },
 ];
 
 const TYPE_COLORS = {

@@ -31,6 +31,38 @@ import { useT } from '../../i18n.jsx';
 
 const VIEWS = [
   {
+    key: "customer_payments.receipt",
+    route: "print/receipt",
+    titleKey: "customer_payments.print.receipt",
+    title: "Payment receipt",
+    tableKey: "customer_payments",
+    tableLabel: "Customer Payments",
+    paper: "thermal_80",
+    orientation: "portrait",
+    copies: [],
+    auto: "",
+    blocks: [
+      {
+        index: 0,
+        labelKey: "ui.print_block_letterhead",
+        label: "Letterhead",
+        fields: [],
+      },
+      {
+        index: 1,
+        labelKey: "ui.print_block_meta",
+        label: "Details",
+        fields: [{ key: "payment_no", labelKey: "customer_payments.payment_no", label: "Payment No" }, { key: "payment_date", labelKey: "customer_payments.payment_date", label: "Payment Date" }, { key: "customer_label", labelKey: "customer_payments.customer", label: "Customer" }, { key: "amount", labelKey: "customer_payments.amount", label: "Amount" }, { key: "cash_box_label", labelKey: "customer_payments.cash_box", label: "Cash Box" }],
+      },
+      {
+        index: 2,
+        labelKey: "ui.print_block_notes",
+        label: "Notes",
+        fields: [],
+      },
+    ],
+  },
+  {
     key: "orders.kitchen",
     route: "print/kitchen",
     titleKey: "orders.print.kitchen",
@@ -84,7 +116,7 @@ const VIEWS = [
         index: 1,
         labelKey: "ui.print_block_meta",
         label: "Details",
-        fields: [{ key: "receipt_no", labelKey: "orders.receipt_no", label: "Receipt No" }, { key: "created_at", labelKey: "ui.created_at", label: "Created At" }, { key: "dining_table_label", labelKey: "orders.dining_table", label: "Dining Table" }, { key: "customer_label", labelKey: "orders.customer", label: "Customer" }, { key: "payment_method", labelKey: "orders.payment_method", label: "Payment Method" }],
+        fields: [{ key: "receipt_no", labelKey: "orders.receipt_no", label: "Receipt No" }, { key: "created_at", labelKey: "ui.created_at", label: "Created At" }, { key: "dining_table_label", labelKey: "orders.dining_table", label: "Dining Table" }, { key: "customer_label", labelKey: "orders.customer", label: "Customer" }, { key: "payment_method", labelKey: "orders.payment_method", label: "Payment Method" }, { key: "served_by_label", labelKey: "orders.served_by", label: "Served By" }],
       },
       {
         index: 2,

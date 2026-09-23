@@ -45,7 +45,8 @@ const DEFAULT_VALUES = {
   phone: '',
   email: '',
   address: '',
-  credit: 0,
+  credit_limit: 0,
+  opening_balance: 0,
   loyalty_points: 0,
 };
 
@@ -57,12 +58,20 @@ function validate(values, t) {
   if (values.name === '' || values.name === null || values.name === undefined) {
     errors.name = t('ui.is_required', '{field} is required', { field: t("customers.name", "Name") });
   }
-  if (values.credit !== '' && values.credit !== null && values.credit !== undefined) {
-    const n = Number(values.credit);
+  if (values.credit_limit !== '' && values.credit_limit !== null && values.credit_limit !== undefined) {
+    const n = Number(values.credit_limit);
     if (!Number.isFinite(n)) {
-      errors.credit = t('ui.must_be_number', '{field} must be a number', { field: t("customers.credit", "Credit") });
+      errors.credit_limit = t('ui.must_be_number', '{field} must be a number', { field: t("customers.credit_limit", "Credit Limit") });
     } else if (n < 0) {
-      errors.credit = t('ui.must_be_at_least', '{field} must be at least {min}', { field: t("customers.credit", "Credit"), min: 0 });
+      errors.credit_limit = t('ui.must_be_at_least', '{field} must be at least {min}', { field: t("customers.credit_limit", "Credit Limit"), min: 0 });
+    }
+  }
+  if (values.opening_balance !== '' && values.opening_balance !== null && values.opening_balance !== undefined) {
+    const n = Number(values.opening_balance);
+    if (!Number.isFinite(n)) {
+      errors.opening_balance = t('ui.must_be_number', '{field} must be a number', { field: t("customers.opening_balance", "Opening Balance") });
+    } else if (n < 0) {
+      errors.opening_balance = t('ui.must_be_at_least', '{field} must be at least {min}', { field: t("customers.opening_balance", "Opening Balance"), min: 0 });
     }
   }
   if (values.loyalty_points !== '' && values.loyalty_points !== null && values.loyalty_points !== undefined) {
@@ -166,7 +175,13 @@ function CustomersFormInner({ initial, record, isNew, id, navigate, queryClient,
   const canDelete = user?.permissions?.customers?.delete !== 'false';
   const canUpdate = user?.permissions?.customers?.update !== 'false';
 
+  // Set by "Save & new" just before it submits: after saving, the form
+  // empties itself for the next record instead of going back to the list.
+  const andNew = useRef(false);
+
   async function handleSubmit(values) {
+    const startNext = andNew.current;
+    andNew.current = false;
     setSaving(true);
     setFormError(null);
     try {
@@ -177,9 +192,16 @@ function CustomersFormInner({ initial, record, isNew, id, navigate, queryClient,
       notifications.show({
         color: 'teal',
         message: isNew
-          ? t('ui.record_created', '{record} created', { record: t("customers", "Customer") })
+          ? t('ui.record_created', '{record} created', { record: t("record.customers", "Customer") })
           : t('ui.saved', 'Saved'),
       });
+      if (startNext) {
+        form.setValues(initial);
+        form.resetDirty(initial);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setTimeout(() => document.querySelector('form input:not([type=hidden]):not([disabled])')?.focus(), 50);
+        return;
+      }
       leave(saved);
     } catch (err) {
       // Without this the request just fails silently: an action guard
@@ -201,7 +223,7 @@ function CustomersFormInner({ initial, record, isNew, id, navigate, queryClient,
       notifications.show({
         color: 'teal',
         message: t('ui.record_deleted', '{record} deleted', {
-          record: t("customers", "Customer"),
+          record: t("record.customers", "Customer"),
         }),
       });
       leave(null);
@@ -221,10 +243,10 @@ function CustomersFormInner({ initial, record, isNew, id, navigate, queryClient,
   // glued to a table name: Persian puts them the other way round, and a
   // translator who is handed the halves cannot fix that.
   const newHeading = t('ui.new_record', 'New {record}', {
-    record: t("customers", "Customer"),
+    record: t("record.customers", "Customer"),
   });
   const numberedHeading = t('ui.record_number', '{record} #{id}', {
-    record: t("customers", "Customer"),
+    record: t("record.customers", "Customer"),
     id,
   });
   const heading = isNew ? newHeading : String(record?.name ?? numberedHeading);
@@ -298,12 +320,20 @@ function CustomersFormInner({ initial, record, isNew, id, navigate, queryClient,
               style={{ gridColumn: '1 / -1' }}
             />
             <NumberInput
-              label={t("customers.credit", "Credit")}
+              label={t("customers.credit_limit", "Credit Limit")}
               required={ false }
               decimalScale={2}
               fixedDecimalScale
               min={ 0 }
-              {...form.getInputProps("credit")}
+              {...form.getInputProps("credit_limit")}
+            />
+            <NumberInput
+              label={t("customers.opening_balance", "Opening Balance")}
+              required={ false }
+              decimalScale={2}
+              fixedDecimalScale
+              min={ 0 }
+              {...form.getInputProps("opening_balance")}
             />
             <NumberInput
               label={t("customers.loyalty_points", "Loyalty Points")}
@@ -335,6 +365,20 @@ function CustomersFormInner({ initial, record, isNew, id, navigate, queryClient,
               >
                 {t('ui.save', 'Save')}
               </Button>
+              {isNew && !embedded && (
+                <Button
+                  type="button"
+                  variant="light"
+                  loading={saving}
+                  leftSection={<IconPlus size={16} />}
+                  onClick={() => {
+                    andNew.current = true;
+                    form.onSubmit(handleSubmit)();
+                  }}
+                >
+                  {t('ui.save_and_new', 'Save & new')}
+                </Button>
+              )}
               <Button
                 {...(embedded
                   ? { onClick: () => leave(null) }
@@ -367,7 +411,7 @@ function CustomersFormInner({ initial, record, isNew, id, navigate, queryClient,
       <Modal
         opened={confirmOpen}
         onClose={() => setConfirmOpen(false)}
-        title={t('ui.delete_record_confirm', 'Delete this {record}?', { record: t("customers", "Customer") })}
+        title={t('ui.delete_record_confirm', 'Delete this {record}?', { record: t("record.customers", "Customer") })}
         centered
       >
         <Stack gap="md">
@@ -384,6 +428,10 @@ function CustomersFormInner({ initial, record, isNew, id, navigate, queryClient,
           </Group>
         </Stack>
       </Modal>
+
+      {!isNew && <CustomerPaymentsSection parentId={id} />}
+
+      {!isNew && <LedgerEntriesSection parentId={id} />}
 
       {!isNew && <OrdersSection parentId={id} />}
 
@@ -429,7 +477,7 @@ function RelationSelect({ table, labelKey, label, required, value, error, onChan
   const manageable = canManage(table, user?.permissions);
 
   return (
-    <Group gap={4} align="flex-end" wrap="nowrap">
+    <Group gap={4} align="flex-end" wrap="nowrap" style={{ alignSelf: 'start' }}>
       <LookupSelect
         label={label}
         required={required}
@@ -447,6 +495,348 @@ function RelationSelect({ table, labelKey, label, required, value, error, onChan
   );
 }
 
+
+function CustomerPaymentsSection({ parentId }) {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const [adding, setAdding] = useState(false);
+  const [rowError, setRowError] = useState(null);
+
+  const { data: rows, isLoading } = useQuery({
+    queryKey: ["customers", parentId, "customer_payments"],
+    queryFn: () => apiGet(`/customers/${parentId}/customer_payments`),
+  });
+
+  const addForm = useForm({
+    initialValues: {
+      amount: '',
+      cash_box_id: null,
+      payment_date: '',
+      note: '',
+    },
+  });
+
+  function refresh() {
+    queryClient.invalidateQueries({ queryKey: ["customers", parentId, "customer_payments"] });
+    queryClient.invalidateQueries({ queryKey: ["customers"] });
+  }
+
+  async function handleAdd(values) {
+    setAdding(true);
+    setRowError(null);
+    try {
+      await apiPost('/customer_payments', { ...values, customer_id: Number(parentId) });
+      refresh();
+      addForm.reset();
+    } catch (err) {
+      setRowError(err.message);
+      notifications.show({ color: 'red', title: t('ui.could_not_add', 'Could not add'), message: err.message });
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function handleRemove(rowId) {
+    setRowError(null);
+    try {
+      await apiDelete(`/customer_payments/${rowId}`);
+      refresh();
+    } catch (err) {
+      setRowError(err.message);
+      notifications.show({ color: 'red', title: t('ui.could_not_remove', 'Could not remove'), message: err.message });
+    }
+  }
+
+  return (
+    <Card {...styleTokens.surface}>
+      <Group justify="space-between" mb="sm">
+        <Title order={5}>{t("customers.customer_payments", "Customer Payments")}</Title>
+        <Text size="sm" c="dimmed">
+          {(rows ?? []).length} {(rows ?? []).length === 1 ? 'row' : 'rows'}
+        </Text>
+      </Group>
+
+      {rowError && (
+        <Alert color="red" mb="sm" withCloseButton onClose={() => setRowError(null)}>
+          {rowError}
+        </Alert>
+      )}
+
+      <Table.ScrollContainer minWidth={560}>
+        <Table {...styleTokens.table}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("customer_payments.payment_no", "Payment No")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("customer_payments.payment_date", "Payment Date")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("customer_payments.amount", "Amount")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("customer_payments.cash_box", "Cash Box")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("customer_payments.note", "Note")}</Table.Th>
+              <Table.Th w={60} />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {isLoading ? (
+              <Table.Tr>
+                <Table.Td colSpan={ 5 + 1}>
+                  <Text size="sm" c="dimmed">{t('ui.loading', 'Loading')}</Text>
+                </Table.Td>
+              </Table.Tr>
+            ) : (rows ?? []).length === 0 ? (
+              <Table.Tr>
+                <Table.Td colSpan={ 5 + 1}>
+                  <Text size="sm" c="dimmed">{t('ui.nothing_yet', 'Nothing here yet')}</Text>
+                </Table.Td>
+              </Table.Tr>
+            ) : (
+              (rows ?? []).map((row) => (
+                <Table.Tr key={row.id}>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["payment_no"], "sequence")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["payment_date"], "date")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["amount"], "decimal")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["cash_box_label"], "string")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["note"], "string")}
+                  </Table.Td>
+                  <Table.Td>
+                    <Button
+                      size="compact-xs"
+                      color="red"
+                      variant="subtle"
+                      onClick={() => handleRemove(row.id)}
+                    >
+                      <IconX size={14} />
+                    </Button>
+                  </Table.Td>
+                </Table.Tr>
+              ))
+            )}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+
+      <Divider my="sm" />
+
+      <form onSubmit={addForm.onSubmit(handleAdd)}>
+        <Group align="flex-end" gap="sm" wrap="wrap">
+          <NumberInput
+            label={t("customer_payments.amount", "Amount")}
+            required={ true }
+            decimalScale={2}
+            fixedDecimalScale
+            min={ 0 }
+            w={130}
+            {...addForm.getInputProps("amount")}
+          />
+          <RelationSelect
+            table="cash_boxes"
+            labelKey="name"
+            label={t("customer_payments.cash_box", "Cash Box")}
+            required={ false }
+            value={addForm.values.cash_box_id}
+            onChange={(v) => addForm.setFieldValue("cash_box_id", v)}
+          />
+          <DateField
+            label={t("customer_payments.payment_date", "Payment Date")}
+            required={ true }
+            value={addForm.values.payment_date}
+            onChange={(v) => addForm.setFieldValue("payment_date", v)}
+          />
+          <TextInput label={t("customer_payments.note", "Note")} required={ false } {...addForm.getInputProps("note")} />
+          <Button type="submit" loading={adding} leftSection={<IconPlus size={16} />}>
+            {t('ui.add', 'Add')}
+          </Button>
+        </Group>
+      </form>
+    </Card>
+  );
+}
+
+function LedgerEntriesSection({ parentId }) {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const [adding, setAdding] = useState(false);
+  const [rowError, setRowError] = useState(null);
+
+  const { data: rows, isLoading } = useQuery({
+    queryKey: ["customers", parentId, "ledger_entries"],
+    queryFn: () => apiGet(`/customers/${parentId}/ledger_entries`),
+  });
+
+  const addForm = useForm({
+    initialValues: {
+      entry_date: '',
+      doc_type: '',
+      doc_no: '',
+      memo: '',
+      debit: '',
+      credit: '',
+    },
+  });
+
+  function refresh() {
+    queryClient.invalidateQueries({ queryKey: ["customers", parentId, "ledger_entries"] });
+    queryClient.invalidateQueries({ queryKey: ["customers"] });
+  }
+
+  async function handleAdd(values) {
+    setAdding(true);
+    setRowError(null);
+    try {
+      await apiPost('/customer_ledger', { ...values, customer_id: Number(parentId) });
+      refresh();
+      addForm.reset();
+    } catch (err) {
+      setRowError(err.message);
+      notifications.show({ color: 'red', title: t('ui.could_not_add', 'Could not add'), message: err.message });
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function handleRemove(rowId) {
+    setRowError(null);
+    try {
+      await apiDelete(`/customer_ledger/${rowId}`);
+      refresh();
+    } catch (err) {
+      setRowError(err.message);
+      notifications.show({ color: 'red', title: t('ui.could_not_remove', 'Could not remove'), message: err.message });
+    }
+  }
+
+  return (
+    <Card {...styleTokens.surface}>
+      <Group justify="space-between" mb="sm">
+        <Title order={5}>{t("customers.ledger_entries", "Ledger Entries")}</Title>
+        <Text size="sm" c="dimmed">
+          {(rows ?? []).length} {(rows ?? []).length === 1 ? 'row' : 'rows'}
+        </Text>
+      </Group>
+
+      {rowError && (
+        <Alert color="red" mb="sm" withCloseButton onClose={() => setRowError(null)}>
+          {rowError}
+        </Alert>
+      )}
+
+      <Table.ScrollContainer minWidth={560}>
+        <Table {...styleTokens.table}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("customer_ledger.entry_date", "Entry Date")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("customer_ledger.doc_type", "Doc Type")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("customer_ledger.doc_no", "Doc No")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("customer_ledger.memo", "Memo")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("customer_ledger.debit", "Debit")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("customer_ledger.credit", "Credit")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("customer_ledger.net_amount", "Net Amount")}</Table.Th>
+              <Table.Th w={60} />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {isLoading ? (
+              <Table.Tr>
+                <Table.Td colSpan={ 7 + 1}>
+                  <Text size="sm" c="dimmed">{t('ui.loading', 'Loading')}</Text>
+                </Table.Td>
+              </Table.Tr>
+            ) : (rows ?? []).length === 0 ? (
+              <Table.Tr>
+                <Table.Td colSpan={ 7 + 1}>
+                  <Text size="sm" c="dimmed">{t('ui.nothing_yet', 'Nothing here yet')}</Text>
+                </Table.Td>
+              </Table.Tr>
+            ) : (
+              (rows ?? []).map((row) => (
+                <Table.Tr key={row.id}>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["entry_date"], "date")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["doc_type"], "enum")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["doc_no"], "string")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["memo"], "string")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["debit"], "decimal")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["credit"], "decimal")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["net_amount"], "decimal")}
+                  </Table.Td>
+                  <Table.Td>
+                    <Button
+                      size="compact-xs"
+                      color="red"
+                      variant="subtle"
+                      onClick={() => handleRemove(row.id)}
+                    >
+                      <IconX size={14} />
+                    </Button>
+                  </Table.Td>
+                </Table.Tr>
+              ))
+            )}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+
+      <Divider my="sm" />
+
+      <form onSubmit={addForm.onSubmit(handleAdd)}>
+        <Group align="flex-end" gap="sm" wrap="wrap">
+          <DateField
+            label={t("customer_ledger.entry_date", "Entry Date")}
+            required={ true }
+            value={addForm.values.entry_date}
+            onChange={(v) => addForm.setFieldValue("entry_date", v)}
+          />
+          <Select
+            label={t("customer_ledger.doc_type", "Doc Type")}
+            required={ true }
+            data={["opening", "sale", "payment", "refund", "payment_reversal", "adjustment"]}
+            {...addForm.getInputProps("doc_type")}
+          />
+          <TextInput label={t("customer_ledger.doc_no", "Doc No")} required={ false } {...addForm.getInputProps("doc_no")} />
+          <TextInput label={t("customer_ledger.memo", "Memo")} required={ false } {...addForm.getInputProps("memo")} />
+          <NumberInput
+            label={t("customer_ledger.debit", "Debit")}
+            required={ false }
+            decimalScale={2}
+            fixedDecimalScale
+            w={130}
+            {...addForm.getInputProps("debit")}
+          />
+          <NumberInput
+            label={t("customer_ledger.credit", "Credit")}
+            required={ false }
+            decimalScale={2}
+            fixedDecimalScale
+            w={130}
+            {...addForm.getInputProps("credit")}
+          />
+          <Button type="submit" loading={adding} leftSection={<IconPlus size={16} />}>
+            {t('ui.add', 'Add')}
+          </Button>
+        </Group>
+      </form>
+    </Card>
+  );
+}
 
 function OrdersSection({ parentId }) {
   const t = useT();
@@ -467,6 +857,7 @@ function OrdersSection({ parentId }) {
       discount_percent: '',
       note: '',
       dining_table_id: null,
+      cash_box_id: null,
     },
   });
 
@@ -528,6 +919,7 @@ function OrdersSection({ parentId }) {
               <Table.Th ta={ false ? 'end' : undefined}>{t("orders.served_by", "Served By")}</Table.Th>
               <Table.Th ta={ false ? 'end' : undefined}>{t("ui.created_at", "Created At")}</Table.Th>
               <Table.Th ta={ false ? 'end' : undefined}>{t("orders.payment_method", "Payment Method")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("orders.cash_box", "Cash Box")}</Table.Th>
               <Table.Th ta={ true ? 'end' : undefined}>{t("orders.item_count", "Item Count")}</Table.Th>
               <Table.Th w={60} />
             </Table.Tr>
@@ -535,13 +927,13 @@ function OrdersSection({ parentId }) {
           <Table.Tbody>
             {isLoading ? (
               <Table.Tr>
-                <Table.Td colSpan={ 9 + 1}>
+                <Table.Td colSpan={ 10 + 1}>
                   <Text size="sm" c="dimmed">{t('ui.loading', 'Loading')}</Text>
                 </Table.Td>
               </Table.Tr>
             ) : (rows ?? []).length === 0 ? (
               <Table.Tr>
-                <Table.Td colSpan={ 9 + 1}>
+                <Table.Td colSpan={ 10 + 1}>
                   <Text size="sm" c="dimmed">{t('ui.nothing_yet', 'Nothing here yet')}</Text>
                 </Table.Td>
               </Table.Tr>
@@ -571,6 +963,9 @@ function OrdersSection({ parentId }) {
                   </Table.Td>
                   <Table.Td className={ false ? 'numeric-cell' : undefined}>
                     {formatValue(row["payment_method"], "enum")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["cash_box_label"], "string")}
                   </Table.Td>
                   <Table.Td className={ true ? 'numeric-cell' : undefined}>
                     {formatValue(row["item_count"], "int")}
@@ -611,7 +1006,7 @@ function OrdersSection({ parentId }) {
           <Select
             label={t("orders.payment_method", "Payment Method")}
             required={ false }
-            data={["cash", "card", "mobile"]}
+            data={["cash", "card", "mobile", "on_account"]}
             {...addForm.getInputProps("payment_method")}
           />
           <NumberInput
@@ -631,6 +1026,14 @@ function OrdersSection({ parentId }) {
             required={ false }
             value={addForm.values.dining_table_id}
             onChange={(v) => addForm.setFieldValue("dining_table_id", v)}
+          />
+          <RelationSelect
+            table="cash_boxes"
+            labelKey="name"
+            label={t("orders.cash_box", "Cash Box")}
+            required={ false }
+            value={addForm.values.cash_box_id}
+            onChange={(v) => addForm.setFieldValue("cash_box_id", v)}
           />
           <Button type="submit" loading={adding} leftSection={<IconPlus size={16} />}>
             {t('ui.add', 'Add')}

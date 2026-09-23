@@ -33,12 +33,18 @@ const { db, ready: databaseReady } = require('./db.js');
 
 // The closed set. A permission row naming a table outside it is ignored
 // on read and refused on write: the roles UI cannot invent a table.
-const MANAGED_TABLES = ["categories", "customers", "dining_tables", "expenses", "maintenance", "order_items", "orders", "products", "purchase_lines", "purchase_orders", "reservations", "settings", "shifts", "suppliers", "users"];
+const MANAGED_TABLES = ["cash_book", "cash_boxes", "cash_counts", "cash_transfers", "categories", "customer_ledger", "customer_payments", "customers", "dining_tables", "expenses", "maintenance", "order_items", "orders", "products", "purchase_lines", "purchase_orders", "reservations", "settings", "shifts", "supplier_ledger", "supplier_payments", "suppliers", "users"];
 
 // What each table is called on screen, so the roles editor does not have
 // to humanise a snake_case name in the browser.
 const TABLE_LABELS = {
+  "cash_book": { label: "Cash Book", ownable: false },
+  "cash_boxes": { label: "Cash Boxes", ownable: false },
+  "cash_counts": { label: "Cash Counts", ownable: true },
+  "cash_transfers": { label: "Cash Transfers", ownable: false },
   "categories": { label: "Categories", ownable: false },
+  "customer_ledger": { label: "Customer Ledger", ownable: false },
+  "customer_payments": { label: "Customer Payments", ownable: false },
   "customers": { label: "Customers", ownable: false },
   "dining_tables": { label: "Dining Tables", ownable: false },
   "expenses": { label: "Expenses", ownable: false },
@@ -51,11 +57,19 @@ const TABLE_LABELS = {
   "reservations": { label: "Reservations", ownable: false },
   "settings": { label: "Settings", ownable: false },
   "shifts": { label: "Shifts", ownable: false },
+  "supplier_ledger": { label: "Supplier Ledger", ownable: false },
+  "supplier_payments": { label: "Supplier Payments", ownable: false },
   "suppliers": { label: "Suppliers", ownable: false },
   "users": { label: "Users", ownable: true, auth: true },
 };
 
 const VERBS = ['create', 'read', 'update', 'delete'];
+
+// Parts of the application a role can be kept out of, stored beside the
+// tables as "@<area>" rows. A missing row is the area allowed: areas are
+// taken away, never granted.
+const AREAS = ["reports", "accounting", "audit", "money"];
+const AREA_LABELS = { "reports": "Reports", "accounting": "Accounting", "audit": "Audit log", "money": "Money on the dashboard and in reports" };
 
 // "own" is deliberately absent from create's list. A record cannot own
 // itself before it exists, which is why the schema validator refuses
@@ -86,6 +100,13 @@ async function load() {
 
   const byRole = {};
   for (const row of rows) {
+    if (row.table_name.startsWith('@')) {
+      const area = row.table_name.slice(1);
+      if (!AREAS.includes(area)) continue;
+      byRole[row.role] ??= {};
+      byRole[row.role][row.table_name] = { read: row.can_read };
+      continue;
+    }
     if (!MANAGED_TABLES.includes(row.table_name)) continue;
     byRole[row.role] ??= {};
     byRole[row.role][row.table_name] = {
@@ -156,6 +177,17 @@ function permissionsFor(role) {
 // acts - reversing a journal entry, editing roles - because those are
 // not about one table and so cannot be expressed as one table's
 // permission.
+// areaAllowed: whether a role may use an area. Unset is yes.
+function areaAllowed(role, area) {
+  if (!AREAS.includes(area)) return true;
+  return map()[role]?.[`@${area}`]?.read !== 'false';
+}
+
+// areasFor: every area and whether the role has it, for the web app.
+function areasFor(role) {
+  return Object.fromEntries(AREAS.map((a) => [a, areaAllowed(role, a)]));
+}
+
 function hasFullAccess(role) {
   return MANAGED_TABLES.every((table) =>
     VERBS.every((verb) => levelFor(role, table, verb) === 'true'),
@@ -172,6 +204,10 @@ function canReadAll(role, tables) {
 }
 
 module.exports = {
+  AREAS,
+  AREA_LABELS,
+  areaAllowed,
+  areasFor,
   MANAGED_TABLES,
   TABLE_LABELS,
   VERBS,

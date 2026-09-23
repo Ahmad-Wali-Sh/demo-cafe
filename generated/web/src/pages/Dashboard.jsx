@@ -9,7 +9,7 @@
 // below it, which is the one thing a dashboard must never do.
 import { useQuery } from '@tanstack/react-query';
 import { Box, Group, Paper, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core';
-import { IconCash, IconClipboardList, IconDashboard, IconReceipt, IconShoppingCart, IconTrendingDown, IconTrendingUp, IconTruck } from '@tabler/icons-react';
+import { IconCash, IconClipboardList, IconDashboard, IconReceipt, IconShoppingCart, IconTrendingDown, IconTrendingUp, IconTruck, IconUserStar } from '@tabler/icons-react';
 import { apiGet } from '../api/client.js';
 import { formatDecimal, formatInteger } from '../format.js';
 import { accentVars, styleTokens } from '../theme.js';
@@ -63,6 +63,28 @@ const CARDS = [
     Icon: IconClipboardList,
   },
   {
+    labelKey: "card.Customers Owe",
+    label: "Customers Owe",
+    report: "customer_balances",
+    metric: "owed",
+    kind: "decimal",
+    agg: "sum",
+    color: "pink",
+    roles: [],
+    Icon: IconUserStar,
+  },
+  {
+    labelKey: "card.Owed to Suppliers",
+    label: "Owed to Suppliers",
+    report: "supplier_balances",
+    metric: "owed",
+    kind: "decimal",
+    agg: "sum",
+    color: "violet",
+    roles: [],
+    Icon: IconTruck,
+  },
+  {
     labelKey: "card.Total Expenses",
     label: "Total Expenses",
     report: "expenses_by_category",
@@ -72,17 +94,6 @@ const CARDS = [
     color: "orange",
     roles: [],
     Icon: IconReceipt,
-  },
-  {
-    labelKey: "card.Stock Bought",
-    label: "Stock Bought",
-    report: "purchases_by_product",
-    metric: "units",
-    kind: "decimal",
-    agg: "sum",
-    color: "violet",
-    roles: [],
-    Icon: IconTruck,
   },
 ];
 
@@ -102,17 +113,17 @@ const CHARTS = [
     roles: [],
   },
   {
-    name: "sales_by_service",
-    title: "Dine-in and Takeaway",
-    type: "donut",
-    series: ["revenue"],
+    name: "daily_register",
+    title: "Daily Cash Register",
+    type: "bar",
+    series: ["m_in", "out"],
     roles: [],
   },
   {
-    name: "expenses_by_category",
-    title: "Expenses by Category",
+    name: "sales_by_payment",
+    title: "Sales by Payment Method",
     type: "donut",
-    series: ["total"],
+    series: ["revenue"],
     roles: [],
   },
 ];

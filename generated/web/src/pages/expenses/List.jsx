@@ -22,7 +22,7 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
-import { IconAlertTriangle, IconArrowsSort, IconCash, IconChevronDown, IconChevronUp, IconFileExport, IconFileSpreadsheet, IconFileTypeCsv, IconFilter, IconPlus, IconPrinter, IconRefresh, IconSearch, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowsSort, IconChevronDown, IconChevronUp, IconFileExport, IconFileSpreadsheet, IconFileTypeCsv, IconFilter, IconPlus, IconPrinter, IconReceipt, IconRefresh, IconSearch, IconX } from '@tabler/icons-react';
 import { apiGet, apiDownload, fileUrl } from '../../api/client.js';
 import { notifications } from '@mantine/notifications';
 import FilterBar from '../../components/FilterBar.jsx';
@@ -81,6 +81,16 @@ const COLUMNS = [
     enumValues: ["rent", "utilities", "supplies", "wages", "other"],
   },
   {
+    key: "cash_box_label",
+    // labelKey is what a translation overrides; label is the English
+    // text the schema produced, used when there is no translation.
+    labelKey: "expenses.cash_box",
+    label: "Cash Box",
+    kind: "string",
+    numeric: false,
+    isLink: false,
+  },
+  {
     key: "supplier_label",
     // labelKey is what a translation overrides; label is the English
     // text the schema produced, used when there is no translation.
@@ -111,6 +121,14 @@ const FILTERS = [
     label: "Category",
     type: "select",
     options: [{ value: "rent", labelKey: "expenses.category.rent", label: "rent" }, { value: "utilities", labelKey: "expenses.category.utilities", label: "utilities" }, { value: "supplies", labelKey: "expenses.category.supplies", label: "supplies" }, { value: "wages", labelKey: "expenses.category.wages", label: "wages" }, { value: "other", labelKey: "expenses.category.other", label: "other" }],
+  },
+  {
+    field: "cash_box",
+    labelKey: "expenses.cash_box",
+    label: "Cash Box",
+    type: "select",
+    optionsTable: "cash_boxes",
+    optionsLabelKey: "name",
   },
   {
     field: "supplier",
@@ -299,7 +317,7 @@ export default function ExpensesList({ embedded = false, onOpen, onNew } = {}) {
         title={title}
         color={"orange"}
         count={isLoading ? null : total}
-        icon={<IconCash size={22} stroke={1.7} />}
+        icon={<IconReceipt size={22} stroke={1.7} />}
         subtitle={isFiltered ? t('ui.filtered_view', 'Filtered view') : undefined}
         actions={
           <>
@@ -427,7 +445,7 @@ export default function ExpensesList({ embedded = false, onOpen, onNew } = {}) {
                           ? t('ui.no_matches_hint', 'Try a different search, or clear the filters to see everything.')
                           : t('ui.nothing_yet_hint', 'No {records} have been added yet.', { records: title.toLowerCase() })
                       }
-                      icon={<IconCash size={28} stroke={1.5} />}
+                      icon={<IconReceipt size={28} stroke={1.5} />}
                       action={
                         canCreate ? (
                           <Button

@@ -92,9 +92,19 @@ const TRANSITIONS = [
     Icon: IconPackage,
   },
   {
-    from: "*",
+    from: "draft",
     to: "cancelled",
-    labelKey: "transition.purchase_orders.*.cancelled",
+    labelKey: "transition.purchase_orders.draft.cancelled",
+    label: "Cancel",
+    color: "red",
+    confirm: true,
+    roles: ["admin", "manager"],
+    Icon: IconCircleX,
+  },
+  {
+    from: "ordered",
+    to: "cancelled",
+    labelKey: "transition.purchase_orders.ordered.cancelled",
     label: "Cancel",
     color: "red",
     confirm: true,
@@ -102,6 +112,11 @@ const TRANSITIONS = [
     Icon: IconCircleX,
   },
 ];
+
+// States in which a record is finished: moved on by a transition, never
+// edited or deleted. The API refuses the edit too; this only stops the
+// page from offering one.
+const LOCKED = ["received", "cancelled"];
 
 
 // A key that is stable across re-orders, which the array index is not.
@@ -326,6 +341,7 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
   const [header, setHeader] = useState(() =>
     isNew ? { ...EMPTY_HEADER, ...(prefillHeader ?? {}) } : { ...EMPTY_HEADER, ...record }
   );
+  const locked = !isNew && LOCKED.includes(String(header.status));
   // Phones stack each line as a card rather than scroll a 700px grid.
   const phone = useMediaQuery('(max-width: 48em)');
   const [lines, setLines] = useState(() =>
@@ -356,6 +372,8 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
   // other row, including each relation dropdown's whole option list.
   const linesRef = useRef(lines);
   linesRef.current = lines;
+  // focusCell, for callbacks declared before it.
+  const focusCellRef = useRef(null);
   const saveRef = useRef(null);
 
   const registerRow = useCallback((index, node) => {
@@ -364,6 +382,25 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
 
 
   const setLine = useCallback((index, patch) => {
+    // The same item twice is one line with more of it. Picking an item that
+    // is already on another line adds this line's quantity (or one) to that
+    // line, drops this one, and puts the cursor on that line's quantity.
+    const picked = patch.product_id;
+    if (picked !== undefined && picked !== null && picked !== '') {
+      const all = linesRef.current;
+      const other = all.findIndex((l, i) => i !== index && String(l.product_id ?? '') === String(picked));
+      if (other >= 0) {
+        const add = Number(all[index]?.quantity) || 1;
+        setLines((current) =>
+          current
+            .map((l, i) => (i === other ? { ...l, quantity: (Number(l.quantity) || 0) + add } : l))
+            .filter((_, i) => i !== index)
+        );
+        const target = other > index ? other - 1 : other;
+        setTimeout(() => focusCellRef.current?.(target, 1), 0);
+        return;
+      }
+    }
     setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)));
   }, []);
 
@@ -392,6 +429,7 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
     target?.focus();
     target?.select?.();
   }, []);
+  focusCellRef.current = focusCell;
 
   const addLine = useCallback(
     (focusIt = false) => {
@@ -511,7 +549,10 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
   // render and un-memoize every row.
   saveRef.current = handleSave;
 
-  async function handleSave() {
+  // "Save & new": the document is saved and the page starts the next one
+  // - same screen, empty header (its defaults again), one empty line, the
+  // cursor in its first cell. The way a pile of paper gets entered.
+  async function handleSave(andNew = false) {
     setSaving(true);
     setFormError(null);
     setLineError(null);
@@ -531,9 +572,16 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
       notifications.show({
         color: 'teal',
         message: isNew
-          ? t('ui.record_created', '{record} created', { record: t("purchase_orders", "Purchase Order") })
+          ? t('ui.record_created', '{record} created', { record: t("record.purchase_orders", "Purchase Order") })
           : t('ui.saved', 'Saved'),
       });
+      if (andNew) {
+        setHeader({ ...EMPTY_HEADER });
+        setLines([emptyLine()]);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setTimeout(() => focusCell(0, 0), 50);
+        return saved;
+      }
       navigate(`/purchase_orders`);
       return saved;
     } catch (err) {
@@ -564,16 +612,16 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
   }
 
   const newHeading = t('ui.new_record', 'New {record}', {
-    record: t("purchase_orders", "Purchase Order"),
+    record: t("record.purchase_orders", "Purchase Order"),
   });
   const numberedHeading = t('ui.record_number', '{record} #{id}', {
-    record: t("purchase_orders", "Purchase Order"),
+    record: t("record.purchase_orders", "Purchase Order"),
     id,
   });
   const heading = isNew ? newHeading : String(record?.po_no ?? numberedHeading);
 
   return (
-    <Stack gap="md">
+    <Stack gap="md" className="has-action-bar">
       <Button
         component={Link}
         to="/purchase_orders"
@@ -624,7 +672,7 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
           {formError}
           <Text size="xs" mt={4} c="dimmed">
             {t('ui.document_rolled_back', 'The whole {record} was rolled back, so everything on screen is still here.', {
-              record: t("purchase_orders", "Purchase Order"),
+              record: t("record.purchase_orders", "Purchase Order"),
             })}
           </Text>
         </Alert>
@@ -665,6 +713,9 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
         </Paper>
       )}
 
+      {/* A finished record: every input below is disabled natively by the
+          fieldset, and Save and Delete are not offered. */}
+      <fieldset disabled={locked} className="plain-fieldset">
       {/* The header is chosen once; the lines are the work. So what
           stays on screen is the handful of fields that identify the
           document, and the rest - the second date, the rate, three
@@ -681,6 +732,9 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
             value={header.supplier_id}
             onChange={(v) => setHeader((h) => ({ ...h, supplier_id: v }))}
           />
+          {/* The state of a saved document is its badge and buttons above;
+              a disabled copy of it here was a field nobody could use. */}
+          {isNew && (
           <Select
             label={t("purchase_orders.status", "Status")}
             required={ true }
@@ -688,9 +742,8 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
             value={header.status || null}
             onChange={(v) => setHeader((h) => ({ ...h, status: v ?? '' }))}
             allowDeselect={ false }
-            disabled={!isNew}
-            description={isNew ? undefined : t('ui.moved_by_transition', 'Moved by the buttons above, which check the rules')}
           />
+          )}
           <DateField
             label={t("purchase_orders.expected_on", "Expected On")}
             required={ false }
@@ -712,7 +765,9 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
         <Group justify="space-between" mb="sm">
           <Title order={5}>{t('ui.lines', 'Lines')}</Title>
           <Text size="sm" c="dimmed">
-            {t('ui.line_count', '{count} lines', { count: lines.filter(isFilledLine).length })}
+            {lines.filter(isFilledLine).length === 1
+              ? t('ui.line_count_one', '1 line')
+              : t('ui.line_count', '{count} lines', { count: lines.filter(isFilledLine).length })}
           </Text>
         </Group>
 
@@ -736,9 +791,9 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>{t("purchase_lines.product", "Product")}</Table.Th>
-                <Table.Th ta="end">{t("purchase_lines.quantity", "Quantity")}</Table.Th>
-                <Table.Th ta="end">{t("purchase_lines.unit_cost", "Unit Cost")}</Table.Th>
-                <Table.Th ta="end">{t('ui.amount', 'Amount')}</Table.Th>
+                <Table.Th ta="end" w={96}>{t("purchase_lines.quantity", "Quantity")}</Table.Th>
+                <Table.Th ta="end" w={128}>{t("purchase_lines.unit_cost", "Unit Cost")}</Table.Th>
+                <Table.Th ta="end" w={128}>{t('ui.amount', 'Amount')}</Table.Th>
                 <Table.Th w={48} />
               </Table.Tr>
             </Table.Thead>
@@ -817,12 +872,24 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
         </Group>
       </Card>
 
+      </fieldset>
       <Paper {...styleTokens.surface} pos="sticky" bottom={0} className="action-bar" style={{ zIndex: 2 }}>
         <Group justify="space-between">
           <Group gap="xs">
-            <Button onClick={handleSave} loading={saving} leftSection={<IconDeviceFloppy size={16} />}>
-              {t('ui.save', 'Save')}
-            </Button>
+            {locked ? (
+              <Text size="sm" c="dimmed">
+                {t('ui.record_locked', 'This is {state}; it can no longer be changed.', { state: String(header.status).replace(/_/g, ' ') })}
+              </Text>
+            ) : (
+              <Button onClick={() => handleSave()} loading={saving} leftSection={<IconDeviceFloppy size={16} />}>
+                {t('ui.save', 'Save')}
+              </Button>
+            )}
+            {isNew && (
+              <Button variant="light" onClick={() => handleSave(true)} loading={saving} leftSection={<IconPlus size={16} />}>
+                {t('ui.save_and_new', 'Save & new')}
+              </Button>
+            )}
             <Button component={Link} to="/purchase_orders" variant="default">
               {t('ui.cancel', 'Cancel')}
             </Button>
@@ -841,7 +908,7 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
             )}
           </Group>
 
-          {!isNew && canDelete && (
+          {!isNew && canDelete && !locked && (
             <Button
               color="red"
               variant="light"
@@ -854,7 +921,7 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
         </Group>
       </Paper>
 
-      <Modal opened={confirmOpen} onClose={() => setConfirmOpen(false)} title={t('ui.delete_record_confirm', 'Delete this {record}?', { record: t("purchase_orders", "Purchase Order") })} centered>
+      <Modal opened={confirmOpen} onClose={() => setConfirmOpen(false)} title={t('ui.delete_record_confirm', 'Delete this {record}?', { record: t("record.purchase_orders", "Purchase Order") })} centered>
         <Stack gap="md">
           <Text size="sm">{t('ui.document_will_be_removed', '{record} and all of its lines will be permanently removed.', { record: heading })}</Text>
           <Group justify="flex-end">
@@ -908,6 +975,7 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
           onKeyDown={(e) => onKeyDown(e, index, 1)}
           size="xs"
           ta="end"
+          hideControls
         />
       </Table.Td>
       <Table.Td data-cell={2} data-label={t("purchase_lines.unit_cost", "Unit Cost")}>
@@ -920,6 +988,7 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
           onKeyDown={(e) => onKeyDown(e, index, 2)}
           size="xs"
           ta="end"
+          hideControls
         />
       </Table.Td>
       <Table.Td className="numeric-cell" data-label={t('ui.amount', 'Amount')}>
@@ -1057,7 +1126,7 @@ function RelationSelect({ table, labelKey, label, required, value, onChange, onK
   // path is unchanged; the mouse gained a way out of a dead end.
   if (!canManage(table, user?.permissions)) return picker;
   return (
-    <Group gap={4} align={compact ? 'center' : 'flex-end'} wrap="nowrap">
+    <Group gap={4} align={compact ? 'center' : 'flex-end'} wrap="nowrap" style={{ alignSelf: 'start' }}>
       {picker}
       <ManageButton
         table={table}
