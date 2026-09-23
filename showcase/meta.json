@@ -1,0 +1,64 @@
+{
+  "slug": "cafe",
+  "name": "Cafe System",
+  "sector": "Cafés and restaurants",
+  "summary": "Orders, tables, menu, staff and customers for cafés, designed to keep up with a busy counter.",
+  "built_for": "Cafés and small restaurants with table service, takeaway, or both.",
+  "covers": [
+    "Orders",
+    "Tables",
+    "Menu",
+    "Customers",
+    "Staff",
+    "Reports"
+  ],
+  "problem": [
+    "In a café, orders move quickly between the counter, the tables and the kitchen. Paper tickets get lost, bills get split wrongly, and the owner often learns what sold only at the end of the day.",
+    "Cafe System puts every order on a table or a takeaway ticket from the moment it is taken, so the kitchen, the cashier and the owner are looking at the same thing."
+  ],
+  "features": [
+    {
+      "title": "Orders",
+      "points": [
+        "Dine-in and takeaway orders",
+        "Orders sent to the kitchen as they are taken",
+        "Split and merge bills"
+      ]
+    },
+    {
+      "title": "Tables",
+      "points": [
+        "Floor layout that matches the room",
+        "Free, occupied and waiting-to-pay status at a glance"
+      ]
+    },
+    {
+      "title": "Menu",
+      "points": [
+        "Categories, items, sizes and extras",
+        "Mark items unavailable without deleting them"
+      ]
+    },
+    {
+      "title": "Customers",
+      "points": [
+        "Regular customers and their order history",
+        "Customer credit"
+      ]
+    },
+    {
+      "title": "Staff",
+      "points": [
+        "Employees, shifts and roles",
+        "Orders linked to the person who took them"
+      ]
+    },
+    {
+      "title": "Reports",
+      "points": [
+        "Daily sales and cash drawer totals",
+        "Best-selling and slow items"
+      ]
+    }
+  ]
+}

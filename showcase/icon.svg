@@ -1,0 +1,18 @@
+<svg class="art" viewBox="0 0 480 360" aria-hidden="true" focusable="false"><rect class="s" x="34" y="40" width="216" height="176" rx="10"/>
+    <text x="52" y="64">FLOOR</text>
+    <circle class="p" cx="82" cy="110" r="18"/><circle class="af" cx="142" cy="110" r="18"/><circle class="a" cx="142" cy="110" r="18"/><circle class="p" cx="202" cy="110" r="18"/>
+    <circle class="af" cx="82" cy="172" r="18"/><circle class="a" cx="82" cy="172" r="18"/><circle class="p" cx="142" cy="172" r="18"/><circle class="p" cx="202" cy="172" r="18"/>
+    <line class="s" x1="74" y1="84" x2="90" y2="84"/><line class="s" x1="134" y1="84" x2="150" y2="84"/><line class="s" x1="194" y1="84" x2="210" y2="84"/>
+    <line class="s" x1="74" y1="198" x2="90" y2="198"/><line class="s" x1="134" y1="198" x2="150" y2="198"/><line class="s" x1="194" y1="198" x2="210" y2="198"/>
+    <rect class="p" x="60" y="236" width="164" height="96" rx="4"/>
+    <text x="76" y="260">TABLE 4</text>
+    <line class="s" x1="76" y1="280" x2="176" y2="280"/><line class="s" x1="76" y1="296" x2="150" y2="296"/>
+    <text class="ta" x="76" y="318">2 ITEMS</text>
+    <line class="s" x1="160" y1="314" x2="208" y2="314"/>
+    <ellipse class="p" cx="360" cy="292" rx="88" ry="13"/>
+    <path d="M424 222 C 456 222 456 264 418 264"/>
+    <path class="p" d="M296 200 H424 V214 C424 256 400 284 360 284 C320 284 296 256 296 214 Z"/>
+    <ellipse class="af" cx="360" cy="202" rx="62" ry="7"/>
+    <path class="a steam" d="M338 178 c-10 -14 10 -24 0 -40"/>
+    <path class="a steam" d="M360 172 c-10 -14 10 -26 0 -46"/>
+    <path class="a steam" d="M382 178 c-10 -14 10 -24 0 -40"/></svg>
