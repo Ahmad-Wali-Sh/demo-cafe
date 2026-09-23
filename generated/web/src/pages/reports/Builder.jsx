@@ -47,7 +47,7 @@ import {
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { IconArrowLeft, IconArrowRight, IconBookmark, IconChartArea, IconChartBar, IconChartLine, IconChartPie, IconFileExport, IconFileSpreadsheet, IconFileTypeCsv, IconFilter, IconPrinter, IconSearch, IconTable, IconTruck, IconX } from '@tabler/icons-react';
+import { IconArrowLeft, IconArrowRight, IconBookmark, IconChartArea, IconChartBar, IconChartLine, IconChartPie, IconClipboardList, IconFileExport, IconFileSpreadsheet, IconFileTypeCsv, IconFilter, IconPrinter, IconSearch, IconTable, IconTruck, IconX } from '@tabler/icons-react';
 import { apiDownload, apiGet } from '../../api/client.js';
 import { writeFilters } from '../../api/listParams.js';
 import { formatValue, isNumericKind } from '../../format.js';
@@ -175,7 +175,7 @@ const TABLES = [
       { key: "created_at", label: "Created At", kind: "datetime" },
     ],
     exportable: ["subject", "stage", "priority", "reported_by_label", "cost", "created_at"],
-    sortKeys: ["id", "cost", "details", "priority", "stage", "subject", "reported_by_id", "supplier_id", "created_at", "updated_at", "supplier_label"],
+    sortKeys: ["id", "cost", "details", "priority", "stage", "subject", "reported_by_id", "supplier_id", "created_at", "updated_at", "reported_by_label", "supplier_label"],
     searchable: true,
     filters: [
       {
@@ -225,31 +225,31 @@ const TABLES = [
     label: "Orders",
     columns: [
       { key: "receipt_no", label: "Receipt No", kind: "sequence" },
-      { key: "created_at", label: "Created At", kind: "datetime" },
+      { key: "status", label: "Status", kind: "enum" },
       { key: "service", label: "Service", kind: "enum" },
       { key: "dining_table_label", label: "Dining Table", kind: "string" },
-      { key: "status", label: "Status", kind: "enum" },
+      { key: "total", label: "Total", kind: "decimal" },
+      { key: "served_by_label", label: "Served By", kind: "string" },
+      { key: "created_at", label: "Created At", kind: "datetime" },
       { key: "payment_method", label: "Payment Method", kind: "enum" },
       { key: "customer_label", label: "Customer", kind: "string" },
-      { key: "total", label: "Total", kind: "decimal" },
       { key: "item_count", label: "Item Count", kind: "int" },
-      { key: "served_by_label", label: "Served By", kind: "string" },
     ],
-    exportable: ["receipt_no", "created_at", "service", "dining_table_label", "status", "payment_method", "customer_label", "total", "item_count", "served_by_label"],
-    sortKeys: ["id", "discount_percent", "note", "payment_method", "receipt_no", "service", "status", "customer_id", "dining_table_id", "served_by_id", "created_at", "updated_at", "item_count", "subtotal", "total", "customer_label", "dining_table_label"],
+    exportable: ["receipt_no", "status", "service", "dining_table_label", "total", "served_by_label", "created_at", "payment_method", "customer_label", "item_count"],
+    sortKeys: ["id", "discount_percent", "note", "payment_method", "receipt_no", "service", "status", "customer_id", "dining_table_id", "served_by_id", "created_at", "updated_at", "item_count", "subtotal", "total", "customer_label", "dining_table_label", "served_by_label"],
     searchable: true,
     filters: [
+      {
+        field: "status",
+        label: "Status",
+        type: "select",
+        options: [{ value: "open", label: "open" }, { value: "paid", label: "paid" }, { value: "refunded", label: "refunded" }, { value: "void", label: "void" }],
+      },
       {
         field: "service",
         label: "Service",
         type: "select",
         options: [{ value: "dine_in", label: "dine_in" }, { value: "takeaway", label: "takeaway" }],
-      },
-      {
-        field: "status",
-        label: "Status",
-        type: "select",
-        options: [{ value: "paid", label: "paid" }, { value: "refunded", label: "refunded" }, { value: "void", label: "void" }],
       },
       {
         field: "payment_method",
@@ -422,7 +422,7 @@ const TABLES = [
       { key: "note", label: "Note", kind: "string" },
     ],
     exportable: ["starts_at", "ends_at", "staff_label", "station", "note"],
-    sortKeys: ["id", "ends_at", "note", "starts_at", "station", "staff_id", "created_at", "updated_at"],
+    sortKeys: ["id", "ends_at", "note", "starts_at", "station", "staff_id", "created_at", "updated_at", "staff_label"],
     searchable: false,
     filters: [
       {

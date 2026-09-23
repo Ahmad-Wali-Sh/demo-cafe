@@ -20,6 +20,7 @@ import {
   Badge,
   Box,
   Button,
+  Drawer,
   Group,
   Image,
   Modal,
@@ -35,9 +36,9 @@ import {
   Tooltip,
   UnstyledButton,
 } from '@mantine/core';
-import { useDebouncedValue } from '@mantine/hooks';
+import { useDebouncedValue, useMediaQuery } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { IconAlertTriangle, IconCashRegister, IconCheck, IconList, IconMinus, IconPlus, IconReceipt, IconSearch, IconShoppingCart, IconTrash, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconCashRegister, IconCheck, IconList, IconMinus, IconPlus, IconReceipt, IconSearch, IconSend, IconShoppingCart, IconTrash, IconX } from '@tabler/icons-react';
 import { apiGet, apiPost, fileUrl } from '../../api/client.js';
 import { formatDecimal } from '../../format.js';
 import { accentVars, styleTokens } from '../../theme.js';
@@ -45,6 +46,8 @@ import PageHeader from '../../components/PageHeader.jsx';
 import LookupSelect from '../../components/LookupSelect.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import { useT } from '../../i18n.jsx';
+import { AskInput, humanizeValue } from '../../components/TransitionBar.jsx';
+import { autoPrint } from '../../autoprint.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
 
 // The catalog is fetched once and filtered in the browser. A register
@@ -53,8 +56,19 @@ import { useAuth } from '../../auth/AuthContext.jsx';
 // connection is the difference between a queue moving and not.
 const CATALOG_LIMIT = 500;
 
-const PAYMENT_VALUES = ["cash", "card", "mobile"];
+// pos.settle: an order is sent unpaid, and paying it is the move to
+// "paid" - which asks what it asks everywhere else.
+const SETTLE = {
+  to: "paid",
+  labelKey: "transition.orders.open.paid",
+  label: "Take payment",
+  roles: ["admin", "manager", "cashier"],
+  ask: [{ key: "payment_method", labelKey: "orders.payment_method", label: "Payment Method", kind: "enum", values: ["cash", "card", "mobile"] }],
+};
 
+function firstAnswers() {
+  return Object.fromEntries(SETTLE.ask.map((f) => [f.key, f.kind === 'enum' ? f.values[0] : f.kind === 'boolean' ? false : '']));
+}
 export default function OrdersPOS() {
   const t = useT();
   const navigate = useNavigate();
@@ -64,13 +78,21 @@ export default function OrdersPOS() {
   // register whose Pay button always fails is worse than one that says
   // up front it is not yours to use.
   const canSell = user?.permissions?.orders?.create === 'true';
+  // Who may take payment: the settle move's roles, or - with none - anyone
+  // who may update the table. The route checks the same thing.
+  const canSettle = SETTLE.roles ? SETTLE.roles.includes(user?.role) : user?.permissions?.orders?.update !== 'false';
+  const [answers, setAnswers] = useState(firstAnswers);
+  // Below 62em the cart is a drawer behind a bar pinned to the bottom:
+  // a phone has room for the menu or the cart, not both side by side.
+  const compact = useMediaQuery('(max-width: 62em)');
+  const [cartOpen, setCartOpen] = useState(false);
 
   const [cart, setCart] = useState([]);
   const [header, setHeader] = useState({
     service: "dine_in",
     dining_table_id: null,
     customer_id: null,
-    payment_method: PAYMENT_VALUES[0],
+    note: '',
   });
   const [search, setSearch] = useState('');
   const [debouncedSearch] = useDebouncedValue(search, 120);
@@ -103,8 +125,8 @@ export default function OrdersPOS() {
   });
   const groups = groupData?.data ?? [];
 
-  const dining_table_idOptions = useOptions("dining_tables");
-  const customer_idOptions = useOptions("customers");
+  const dining_table_idOptions = useOptions("dining_tables", "name");
+  const customer_idOptions = useOptions("customers", "name");
 
   // "3*lat" means three lattes. Every till in the world works this way
   // and a cashier who has used one will type it without being told, so
@@ -115,7 +137,7 @@ export default function OrdersPOS() {
   const visible = useMemo(() => {
     const q = term.trim().toLowerCase();
     return catalog.filter((row) => {
-      if (group !== 'all' && String(row.category_label ?? '') !== group) return false;
+      if (group !== 'all' && String(row.category_id ?? '') !== group) return false;
       if (!q) return true;
       return String(row.name ?? '').toLowerCase().includes(q);
     });
@@ -163,12 +185,16 @@ export default function OrdersPOS() {
   // Picking from the keyboard: add it, then clear the box so the next
   // item can be typed straight away. A search term left behind after a
   // sale line is a filter the cashier did not ask for.
-  function pick(row) {
+  // Picking from the keyboard puts the cursor back in the search box so
+  // the next item can be typed. A TAP does not: focusing an input on a
+  // phone opens the keyboard over the menu, on every tile. Typing still
+  // reaches the search from anywhere - the keydown handler below sends it.
+  function pick(row, fromKeyboard = false) {
     if (!row) return;
     addToCart(row, pendingQuantity);
     setSearch('');
     setFocus(-1);
-    searchRef.current?.focus();
+    if (fromKeyboard) searchRef.current?.focus();
   }
 
   function setQuantity(index, quantity) {
@@ -218,7 +244,7 @@ export default function OrdersPOS() {
       switch (event.key) {
         case 'F2':
           event.preventDefault();
-          if (cart.length > 0) setTenderOpen(true);
+          if (cart.length > 0) (canSettle ? setTenderOpen(true) : send());
           return;
         case 'F4':
           event.preventDefault();
@@ -264,7 +290,7 @@ export default function OrdersPOS() {
         const row = focus >= 0 ? visible[focus] : visible.length === 1 ? visible[0] : null;
         if (row) {
           event.preventDefault();
-          pick(row);
+          pick(row, true);
         }
         return;
       }
@@ -283,15 +309,8 @@ export default function OrdersPOS() {
     return paid - total;
   }, [tendered, total]);
 
-  async function pay() {
-    if (cart.length === 0) return;
-    setSaving(true);
-    setError(null);
-
-    // The same payload shape the document route already accepts. There
-    // is no POS-specific endpoint, so permissions, guards and the line
-    // table's actions are the ones that were already there.
-    const payload = {
+  function orderPayload() {
+    return {
       ...header,
       order_items: cart.map((line) => ({
         product_id: line.product_id,
@@ -299,30 +318,227 @@ export default function OrdersPOS() {
         price: line.price,
       })),
     };
+  }
 
+  function afterSave() {
+    queryClient.invalidateQueries({ queryKey: ["orders"] });
+    queryClient.invalidateQueries({ queryKey: ["products"] });
+    setCart([]);
+    setTenderOpen(false);
+    setTendered('');
+    setCartOpen(false);
+    setAnswers(firstAnswers());
+  }
+
+  function saveFailed(err) {
+    // Nothing was written - the whole order rolled back - so the cart is
+    // still exactly as it was and one line gets fixed, not the order re-rung.
+    setError(err.message);
+    setTenderOpen(false);
+    notifications.show({ color: 'red', title: t('ui.sale_failed', 'Nothing was saved'), message: err.message });
+  }
+
+  // "Send order": saved in the state an order starts in, unpaid. The
+  // waiter's button - the kitchen gets its ticket, the cashier takes the
+  // money later from the order itself.
+  async function send() {
+    if (cart.length === 0) return;
+    setSaving(true);
+    setError(null);
     try {
-      const saved = await apiPost('/orders', payload);
-      queryClient.invalidateQueries({ queryKey: ["orders"] });
-      // Stock moved, so the tiles are stale.
-      queryClient.invalidateQueries({ queryKey: ["products"] });
-      notifications.show({ color: 'teal', message: t('ui.record_completed', '{record} completed', { record: t("orders", "Order") }) });
-      setCart([]);
-      setTenderOpen(false);
-      setTendered('');
-      window.open(`/orders/${saved.id}/print`, '_blank', 'noopener');
-      return saved;
+      const saved = await apiPost('/orders', orderPayload());
+      afterSave();
+      notifications.show({ color: 'teal', message: t('ui.order_sent', 'Sent') });
+      autoPrint("orders", saved.id, 'create');
     } catch (err) {
-      // A guard rejection ("Not enough stock for this product") names the
-      // rule that failed. Nothing was written - the whole sale rolled
-      // back - so the cart on screen is still exactly what it was, and
-      // the cashier fixes one line rather than re-ringing the order.
-      setError(err.message);
-      setTenderOpen(false);
-      notifications.show({ color: 'red', title: t('ui.sale_failed', 'Nothing was saved'), message: err.message });
+      saveFailed(err);
     } finally {
       setSaving(false);
     }
   }
+
+  // "Pay": the order is saved, then moved to "paid" with what that
+  // move asks. Two requests, deliberately: paying IS that move, with its
+  // roles and its guard, wherever it is made. If the second is refused the
+  // order still exists, unpaid - exactly what "Send order" makes - and the
+  // cashier is told so rather than left to guess.
+  async function paySettle() {
+    if (cart.length === 0) return;
+    setSaving(true);
+    setError(null);
+    let saved;
+    try {
+      saved = await apiPost('/orders', orderPayload());
+    } catch (err) {
+      saveFailed(err);
+      setSaving(false);
+      return;
+    }
+    afterSave();
+    autoPrint("orders", saved.id, 'create');
+    try {
+      await apiPost(`/orders/${saved.id}/transition`, { to: SETTLE.to, values: answers });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      notifications.show({ color: 'teal', message: t(SETTLE.labelKey, SETTLE.label) });
+      autoPrint("orders", saved.id, SETTLE.to);
+    } catch (err) {
+      notifications.show({
+        color: 'orange',
+        title: t('ui.sent_not_paid', 'Sent, but not paid'),
+        message: err.message,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // The cart: beside the menu on a wide screen, in a drawer on a phone.
+  const cartPanel = (
+    <Paper {...(compact ? {} : styleTokens.surface)} className={compact ? undefined : 'pos-cart'} style={accentVars("blue", 'page')}>
+      <Group justify="space-between" wrap="nowrap" mb="xs">
+        <Group gap="xs" wrap="nowrap">
+          <IconShoppingCart size={18} stroke={1.7} />
+          <Text fw={700}>{t('ui.cart', 'Cart')}</Text>
+          {itemCount > 0 && (
+            <Badge variant="light" circle={itemCount < 100}>
+              {itemCount}
+            </Badge>
+          )}
+        </Group>
+        {cart.length > 0 && (
+          <Tooltip label={t('ui.clear_cart', 'Clear cart')}>
+            <ActionIcon color="red" onClick={clearCart} aria-label={t('ui.clear_cart', 'Clear cart')}>
+              <IconTrash size={16} />
+            </ActionIcon>
+          </Tooltip>
+        )}
+      </Group>
+
+      <Stack gap="xs" mb="sm">
+        <Select
+          label={t("orders.service", "Service")}
+          data={[{ value: "dine_in", label: t("orders.service.dine_in", humanizeValue("dine_in")) }, { value: "takeaway", label: t("orders.service.takeaway", humanizeValue("takeaway")) }]}
+          value={header.service || null}
+          onChange={(v) => setHeader((h) => ({ ...h, service: v ?? '' }))}
+          size="sm"
+        />
+        <LookupSelect
+          label={t("orders.dining_table", "Dining Table")}
+          data={ dining_table_idOptions}
+          value={header.dining_table_id == null ? null : String(header.dining_table_id)}
+          onChange={(v) => setHeader((h) => ({ ...h, dining_table_id: v == null ? null : Number(v) }))}
+          clearable
+          size="sm"
+        />
+        <LookupSelect
+          label={t("orders.customer", "Customer")}
+          data={ customer_idOptions}
+          value={header.customer_id == null ? null : String(header.customer_id)}
+          onChange={(v) => setHeader((h) => ({ ...h, customer_id: v == null ? null : Number(v) }))}
+          clearable
+          size="sm"
+        />
+        <TextInput
+          label={t("orders.note", "Note")}
+          value={header.note ?? ''}
+          onChange={(e) => setHeader((h) => ({ ...h, note: e.currentTarget.value }))}
+          size="sm"
+        />
+      </Stack>
+
+      <Box className="pos-cart-lines thin-scroll">
+        {cart.length === 0 ? (
+          <EmptyState
+            icon={<IconShoppingCart size={26} stroke={1.5} />}
+            title={t('ui.cart_empty', 'Cart is empty')}
+            message={t('ui.cart_empty_hint', 'Tap something on the left to add it.')}
+          />
+        ) : (
+          <Stack gap={6}>
+            {cart.map((line, index) => (
+              <CartLine
+                key={line.product_id}
+                line={line}
+                onQuantity={(q) => setQuantity(index, q)}
+                onRemove={() => removeLine(index)}
+              />
+            ))}
+          </Stack>
+        )}
+      </Box>
+
+      <Box mt="sm" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
+        <Group justify="space-between" mb="xs">
+          <Text fw={700} size="lg">
+            {t('ui.total', 'Total')}
+          </Text>
+          <Text fw={700} size="lg" style={{ fontVariantNumeric: 'tabular-nums' }}>
+            {formatDecimal(total)}
+          </Text>
+        </Group>
+        {/* The totals the SERVER computes are on the saved record and
+            the receipt. This one is feedback while typing, and the
+            schema's own computed fields remain the authority. */}
+        {/* Two steps, two buttons: the waiter sends, the cashier takes the
+            money. A role that cannot take payment sees only Send. */}
+        <Group grow gap="xs">
+          <Button
+            size="lg"
+            variant={canSettle ? 'default' : 'filled'}
+            disabled={cart.length === 0 || !canSell}
+            loading={saving}
+            onClick={send}
+            leftSection={<IconSend size={18} />}
+          >
+            {t('ui.send_order', 'Send order')}
+          </Button>
+          {canSettle && (
+            <Button
+              size="lg"
+              disabled={cart.length === 0 || !canSell}
+              loading={saving}
+              onClick={() => setTenderOpen(true)}
+              leftSection={<IconCheck size={18} />}
+            >
+              {t('ui.pay', 'Pay')} {formatDecimal(total)}
+            </Button>
+          )}
+        </Group>
+
+        {/* Printed on the screen rather than left to be discovered.
+            A shortcut nobody is told about is a shortcut nobody
+            uses, and this is the difference between a register a
+            cashier can run at speed and one they cannot. */}
+        <Group gap={6} mt={8} justify="center" wrap="wrap" className="pos-hints">
+          <kbd>↑↓←→</kbd>
+          <Text size="xs" c="dimmed">
+            {t('ui.pos_hint_move', 'move')}
+          </Text>
+          <kbd>Enter</kbd>
+          <Text size="xs" c="dimmed">
+            {t('ui.pos_hint_add', 'add')}
+          </Text>
+          <kbd>3*</kbd>
+          <Text size="xs" c="dimmed">
+            {t('ui.pos_hint_qty', 'quantity')}
+          </Text>
+          <kbd>F8</kbd>
+          <Text size="xs" c="dimmed">
+            {t('ui.pos_hint_undo', 'remove last')}
+          </Text>
+          <kbd>F4</kbd>
+          <Text size="xs" c="dimmed">
+            {t('ui.pos_hint_clear', 'clear')}
+          </Text>
+        </Group>
+        {!canSell && (
+          <Text size="xs" c="dimmed" ta="center" mt={6}>
+            {t('ui.no_sell_permission', 'Your role cannot create {records}.', { records: t("orders", "Orders") })}
+          </Text>
+        )}
+      </Box>
+    </Paper>
+  );
 
   return (
     <Stack gap="md">
@@ -384,7 +600,7 @@ export default function OrdersPOS() {
                 onChange={setGroup}
                 data={[
                   { value: 'all', label: t('ui.all', 'All') },
-                  ...groups.map((g) => ({ value: String(g.label ?? g.id), label: String(g.label ?? g.id) })),
+                  ...groups.map((g) => ({ value: String(g.id), label: String(g.name ?? g.id) })),
                 ]}
               />
             </ScrollArea>
@@ -423,133 +639,42 @@ export default function OrdersPOS() {
           )}
         </Stack>
 
-        <Paper {...styleTokens.surface} className="pos-cart" style={accentVars("blue", 'page')}>
-          <Group justify="space-between" wrap="nowrap" mb="xs">
-            <Group gap="xs" wrap="nowrap">
-              <IconShoppingCart size={18} stroke={1.7} />
-              <Text fw={700}>{t('ui.cart', 'Cart')}</Text>
-              {itemCount > 0 && (
-                <Badge variant="light" circle={itemCount < 100}>
+        {!compact && cartPanel}
+      </Box>
+
+      {/* On a phone: what is in the cart, its total and the next step,
+          always one thumb away; the cart itself opens over the menu. */}
+      {compact && (
+        <Box className="pos-cartbar">
+          <Group justify="space-between" wrap="nowrap" gap="sm">
+            <UnstyledButton onClick={() => setCartOpen(true)} style={{ flex: 1, minWidth: 0 }}>
+              <Group gap="xs" wrap="nowrap">
+                <IconShoppingCart size={20} stroke={1.7} />
+                <Badge variant="filled" circle={itemCount < 100}>
                   {itemCount}
                 </Badge>
-              )}
-            </Group>
-            {cart.length > 0 && (
-              <Tooltip label={t('ui.clear_cart', 'Clear cart')}>
-                <ActionIcon color="red" onClick={clearCart} aria-label={t('ui.clear_cart', 'Clear cart')}>
-                  <IconTrash size={16} />
-                </ActionIcon>
-              </Tooltip>
-            )}
-          </Group>
-
-          <Stack gap="xs" mb="sm">
-            <Select
-              label={t("orders.service", "Service")}
-              data={["dine_in", "takeaway"]}
-              value={header.service || null}
-              onChange={(v) => setHeader((h) => ({ ...h, service: v ?? '' }))}
-              size="sm"
-            />
-            <LookupSelect
-              label={t("orders.dining_table", "Dining Table")}
-              data={ dining_table_idOptions}
-              value={header.dining_table_id == null ? null : String(header.dining_table_id)}
-              onChange={(v) => setHeader((h) => ({ ...h, dining_table_id: v == null ? null : Number(v) }))}
-              clearable
-              size="sm"
-            />
-            <LookupSelect
-              label={t("orders.customer", "Customer")}
-              data={ customer_idOptions}
-              value={header.customer_id == null ? null : String(header.customer_id)}
-              onChange={(v) => setHeader((h) => ({ ...h, customer_id: v == null ? null : Number(v) }))}
-              clearable
-              size="sm"
-            />
-          </Stack>
-
-          <Box className="pos-cart-lines thin-scroll">
-            {cart.length === 0 ? (
-              <EmptyState
-                icon={<IconShoppingCart size={26} stroke={1.5} />}
-                title={t('ui.cart_empty', 'Cart is empty')}
-                message={t('ui.cart_empty_hint', 'Tap something on the left to add it.')}
-              />
-            ) : (
-              <Stack gap={6}>
-                {cart.map((line, index) => (
-                  <CartLine
-                    key={line.product_id}
-                    line={line}
-                    onQuantity={(q) => setQuantity(index, q)}
-                    onRemove={() => removeLine(index)}
-                  />
-                ))}
-              </Stack>
-            )}
-          </Box>
-
-          <Box mt="sm" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
-            <Group justify="space-between" mb="xs">
-              <Text fw={700} size="lg">
-                {t('ui.total', 'Total')}
-              </Text>
-              <Text fw={700} size="lg" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                {formatDecimal(total)}
-              </Text>
-            </Group>
-            {/* The totals the SERVER computes are on the saved record and
-                the receipt. This one is feedback while typing, and the
-                schema's own computed fields remain the authority. */}
-            <Button
-              fullWidth
-              size="lg"
-              disabled={cart.length === 0 || !canSell}
-              loading={saving}
-              onClick={() => setTenderOpen(true)}
-              leftSection={<IconCheck size={18} />}
-            >
-              {t('ui.pay', 'Pay')} {formatDecimal(total)}
-              <Text component="span" size="xs" opacity={0.75} ms={8}>
-                F2
-              </Text>
+                <Text fw={700} style={{ fontVariantNumeric: 'tabular-nums' }}>
+                  {formatDecimal(total)}
+                </Text>
+              </Group>
+            </UnstyledButton>
+            <Button onClick={() => setCartOpen(true)} disabled={cart.length === 0}>
+              {t('ui.view_cart', 'View cart')}
             </Button>
-
-            {/* Printed on the screen rather than left to be discovered.
-                A shortcut nobody is told about is a shortcut nobody
-                uses, and this is the difference between a register a
-                cashier can run at speed and one they cannot. */}
-            <Group gap={6} mt={8} justify="center" wrap="wrap" className="pos-hints">
-              <kbd>↑↓←→</kbd>
-              <Text size="xs" c="dimmed">
-                {t('ui.pos_hint_move', 'move')}
-              </Text>
-              <kbd>Enter</kbd>
-              <Text size="xs" c="dimmed">
-                {t('ui.pos_hint_add', 'add')}
-              </Text>
-              <kbd>3*</kbd>
-              <Text size="xs" c="dimmed">
-                {t('ui.pos_hint_qty', 'quantity')}
-              </Text>
-              <kbd>F8</kbd>
-              <Text size="xs" c="dimmed">
-                {t('ui.pos_hint_undo', 'remove last')}
-              </Text>
-              <kbd>F4</kbd>
-              <Text size="xs" c="dimmed">
-                {t('ui.pos_hint_clear', 'clear')}
-              </Text>
-            </Group>
-            {!canSell && (
-              <Text size="xs" c="dimmed" ta="center" mt={6}>
-                {t('ui.no_sell_permission', 'Your role cannot create {records}.', { records: t("orders", "Orders") })}
-              </Text>
-            )}
-          </Box>
-        </Paper>
-      </Box>
+          </Group>
+        </Box>
+      )}
+      <Drawer
+        opened={compact && cartOpen}
+        onClose={() => setCartOpen(false)}
+        position="bottom"
+        size="90%"
+        padding="sm"
+        // The panel carries its own "Cart" heading.
+        aria-label={t('ui.cart', 'Cart')}
+      >
+        {cartPanel}
+      </Drawer>
 
       <Modal
         opened={tenderOpen}
@@ -564,18 +689,15 @@ export default function OrdersPOS() {
               {formatDecimal(total)}
             </Text>
           </Group>
-
-          <Box>
-            <Text size="sm" fw={500} mb={6}>
-              "Payment Method"
-            </Text>
-            <SegmentedControl
-              fullWidth
-              value={header.payment_method}
-              onChange={(v) => setHeader((h) => ({ ...h, payment_method: v }))}
-              data={PAYMENT_VALUES.map((v) => ({ value: v, label: v }))}
+          {SETTLE.ask.map((f) => (
+            <AskInput
+              key={f.key}
+              field={f}
+              value={answers[f.key]}
+              onChange={(v) => setAnswers((a) => ({ ...a, [f.key]: v }))}
+              say={t}
             />
-          </Box>
+          ))}
 
           {/* Cash is the only tender where change is a real question, so
               it is the only one that asks. The amount is never sent to
@@ -588,7 +710,10 @@ export default function OrdersPOS() {
             decimalScale={2}
             min={0}
             size="md"
-            data-autofocus
+            // Not on a phone: focusing it there opens the keyboard over
+            // the payment choice before anyone has made it.
+            data-autofocus={compact ? undefined : true}
+            inputMode="decimal"
           />
 
           {change !== null && (
@@ -609,7 +734,7 @@ export default function OrdersPOS() {
             fullWidth
             size="lg"
             loading={saving}
-            onClick={pay}
+            onClick={ paySettle }
             leftSection={<IconCheck size={18} />}
           >
             {t('ui.complete_sale', 'Complete sale')}
@@ -713,14 +838,16 @@ function CartLine({ line, onQuantity, onRemove }) {
 
 // Options for a belongs_to header field. Capped, like every other
 // relation picker in the app: a Select is not a way to browse a table.
-function useOptions(table) {
+function useOptions(table, labelKey) {
   const { data } = useQuery({
     queryKey: [table, 'options'],
     queryFn: () => apiGet(`/${table}?per_page=200`),
   });
+  // The option says what the table's ui.label says - a customer's name,
+  // a table's number - never its id.
   return (data?.data ?? []).map((row) => ({
     value: String(row.id),
-    label: String(row.label ?? row.id),
+    label: String(row[labelKey] ?? row.id),
   }));
 }
 

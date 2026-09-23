@@ -32,6 +32,7 @@ import { formatInteger, formatValue } from '../../format.js';
 import { styleTokens } from '../../theme.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
+import { useMediaQuery } from '@mantine/hooks';
 import { useT } from '../../i18n.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 
@@ -100,6 +101,12 @@ const BADGE_COLORS = ['blue', 'teal', 'orange', 'grape', 'cyan', 'pink', 'lime',
 function badgeColor(column, value) {
   const i = column.enumValues?.indexOf(value) ?? -1;
   return i < 0 ? 'gray' : BADGE_COLORS[i % BADGE_COLORS.length];
+}
+
+// "dine_in" reads as "Dine in" when the schema gave the value no label.
+function humanizeValue(value) {
+  const s = String(value ?? '').replace(/[_-]+/g, ' ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 // `embedded` is set when this list is a tab of a hub page. It suppresses
@@ -179,6 +186,9 @@ export default function CustomersList({ embedded = false, onOpen, onNew } = {}) 
   const filterState = readFilters(searchParams);
   const activeFilters = activeFilterCount(filterState);
   const [filtersOpen, setFiltersOpen] = useState(activeFilters > 0);
+  // Phones get the stacked table - a card per row - and no minimum width
+  // to scroll sideways across.
+  const phone = useMediaQuery('(max-width: 48em)');
 
   // Anything that narrows or reorders the results returns to page 1:
   // staying on page 7 of a list that just became two pages long shows an
@@ -413,8 +423,8 @@ export default function CustomersList({ embedded = false, onOpen, onNew } = {}) 
       />
 
       <Paper {...styleTokens.surface} p={0} style={{ overflow: 'hidden' }}>
-        <Table.ScrollContainer minWidth={640} className="thin-scroll">
-          <Table {...styleTokens.table} className="data-table" data-head={styleTokens.table.head} stickyHeader>
+        <Table.ScrollContainer minWidth={phone ? 0 : 640} className="thin-scroll">
+          <Table {...styleTokens.table} className="data-table stack-table" data-head={styleTokens.table.head} stickyHeader>
             <Table.Thead>
               <Table.Tr>
                 {selecting && (
@@ -497,8 +507,14 @@ export default function CustomersList({ embedded = false, onOpen, onNew } = {}) 
                         />
                       </Table.Td>
                     )}
-                    {COLUMNS.map((col) => (
-                      <Table.Td key={col.key} className={col.numeric ? 'numeric-cell' : undefined}>
+                    {COLUMNS.map((col, i) => (
+                      <Table.Td
+                        key={col.key}
+                        className={col.numeric ? 'numeric-cell' : undefined}
+                        data-col
+                        data-title={i === 0 || undefined}
+                        data-label={t(col.labelKey, col.label)}
+                      >
                         <Cell row={row} col={col} onOpen={onOpen} />
                       </Table.Td>
                     ))}
@@ -579,7 +595,7 @@ function Cell({ row, col, onOpen }) {
   if (col.kind === 'enum' && value) {
     return (
       <Badge variant="light" color={badgeColor(col, value)} size="sm">
-        {value}
+        {t(`${col.labelKey}.${value}`, humanizeValue(value))}
       </Badge>
     );
   }

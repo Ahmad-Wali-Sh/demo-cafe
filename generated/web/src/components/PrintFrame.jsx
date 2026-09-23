@@ -10,6 +10,7 @@
 // other means fighting `display: none` for every button.
 import { useEffect } from 'react';
 import { Box, Divider, Group, Image, Stack, Text, Title } from '@mantine/core';
+import { formatDateTime, toISODateTime } from '../format.js';
 import { useSettings, logoUrl } from '../hooks/useSettings.js';
 
 export default function PrintFrame({ title, subtitle, meta, children, ready = true }) {
@@ -57,7 +58,7 @@ export default function PrintFrame({ title, subtitle, meta, children, ready = tr
             </Text>
           )}
           <Text size="xs" c="dimmed">
-            {new Date().toLocaleString()}
+            {formatDateTime(toISODateTime(new Date()))}
           </Text>
         </Stack>
       </Group>

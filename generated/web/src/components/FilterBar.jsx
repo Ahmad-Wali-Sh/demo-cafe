@@ -40,6 +40,30 @@ function useRelationOptions(filter) {
   }));
 }
 
+// One active filter as a removable chip. It says what the filter says in
+// the dropdown - a table's name, an enum's label - never the id or the raw
+// value the URL carries.
+function FilterChip({ filter, value, onRemove }) {
+  const t = useT();
+  const relation = useRelationOptions(filter);
+  const optionLabel = (v) => {
+    if (filter.optionsTable) return relation.find((o) => o.value === String(v))?.label ?? v;
+    const opt = (filter.options ?? []).find((o) => o.value === v);
+    return opt ? t(opt.labelKey, humanizeValue(opt.label)) : v;
+  };
+  return (
+    <Button size="compact-xs" variant="light" onClick={onRemove}>
+      {describeFilter(filter, value, optionLabel, t)} ✕
+    </Button>
+  );
+}
+
+// "dine_in" reads as "Dine in" when the schema gave the value no label.
+function humanizeValue(value) {
+  const s = String(value ?? '').replace(/[_-]+/g, ' ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 function RelationSelectFilter({ filter, value, onChange, multiple }) {
   const t = useT();
   const options = useRelationOptions(filter);
@@ -83,7 +107,7 @@ function FilterInput({ filter, value, onChange }) {
         <Select
           label={t(filter.labelKey, filter.label)}
           placeholder={t('ui.any', 'Any')}
-          data={(filter.options ?? []).map((opt) => ({ value: opt.value, label: t(opt.labelKey, opt.label) }))}
+          data={(filter.options ?? []).map((opt) => ({ value: opt.value, label: t(opt.labelKey, humanizeValue(opt.label)) }))}
           value={value ? String(value) : null}
           onChange={(v) => onChange(v ?? '')}
           clearable
@@ -120,7 +144,7 @@ function FilterInput({ filter, value, onChange }) {
             <Group gap="xs" mt={4}>
               {(filter.options ?? []).map((opt) => (
                 <Chip key={opt.value} value={opt.value} size="sm">
-                  {t(opt.labelKey, opt.label)}
+                  {t(opt.labelKey, humanizeValue(opt.label))}
                 </Chip>
               ))}
             </Group>
@@ -209,15 +233,8 @@ export default function FilterBar({ filters, opened, state, onChange, onClear })
 
       {chips.length > 0 && (
         <Group gap="xs" mb="sm">
-          {chips.map(({ filter, text }) => (
-            <Button
-              key={filter.field}
-              size="compact-xs"
-              variant="light"
-              onClick={() => setField(filter.field, '')}
-            >
-              {text} ✕
-            </Button>
+          {chips.map(({ filter }) => (
+            <FilterChip key={filter.field} filter={filter} value={state[filter.field]} onRemove={() => setField(filter.field, '')} />
           ))}
           <Button size="compact-xs" variant="subtle" color="gray" onClick={onClear}>
             {t('ui.clear_all', 'Clear all')}

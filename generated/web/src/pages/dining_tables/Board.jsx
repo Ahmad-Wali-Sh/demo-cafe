@@ -240,6 +240,7 @@ function labelFor(value) {
 }
 
 function Card({ row, draggable, dragging, onDragStart, onDragEnd, onOpen }) {
+  const t = useT();
   return (
     <Box
       className="board-card"
@@ -263,19 +264,29 @@ function Card({ row, draggable, dragging, onDragStart, onDragEnd, onOpen }) {
     >
       <Group justify="space-between" wrap="nowrap" gap="xs" align="flex-start">
         <Text fw={600} size="sm" lineClamp={2}>
-          {formatValue(row.name, "string") || `#${row.id}`}
+          {cardValue(t, row.name, "string", "dining_tables.name") || `#${row.id}`}
         </Text>
         {row.seats !== null && row.seats !== undefined && (
           <Badge variant="light" size="sm" style={{ flex: 'none' }}>
-            {formatValue(row.seats, "int")}
+            {cardValue(t, row.seats, "int", "dining_tables.seats")}
           </Badge>
         )}
       </Group>
       {row.area && (
         <Text size="xs" c="dimmed" lineClamp={1} mt={2}>
-          {formatValue(row.area, "enum")}
+          {cardValue(t, row.area, "enum", "dining_tables.area")}
         </Text>
       )}
     </Box>
   );
+}
+
+// A card value as the rest of the app writes it: an enum by its label
+// ("By the window", not "window"), everything else through formatValue.
+function cardValue(t, value, kind, labelKey) {
+  if (kind === 'enum' && value) {
+    const text = String(value).replace(/[_-]+/g, ' ');
+    return t(`${labelKey}.${value}`, text.charAt(0).toUpperCase() + text.slice(1));
+  }
+  return formatValue(value, kind);
 }

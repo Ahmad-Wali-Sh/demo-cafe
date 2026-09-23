@@ -20,20 +20,20 @@ const PRINT_LIMIT = 2000;
 
 const COLUMNS = [
   { key: "receipt_no", labelKey: "orders.receipt_no", label: "Receipt No", kind: "sequence", numeric: false },
-  { key: "created_at", labelKey: "ui.created_at", label: "Created At", kind: "datetime", numeric: false },
+  { key: "status", labelKey: "orders.status", label: "Status", kind: "enum", numeric: false },
   { key: "service", labelKey: "orders.service", label: "Service", kind: "enum", numeric: false },
   { key: "dining_table_label", labelKey: "orders.dining_table", label: "Dining Table", kind: "string", numeric: false },
-  { key: "status", labelKey: "orders.status", label: "Status", kind: "enum", numeric: false },
+  { key: "total", labelKey: "orders.total", label: "Total", kind: "decimal", numeric: true },
+  { key: "served_by_label", labelKey: "orders.served_by", label: "Served By", kind: "string", numeric: false },
+  { key: "created_at", labelKey: "ui.created_at", label: "Created At", kind: "datetime", numeric: false },
   { key: "payment_method", labelKey: "orders.payment_method", label: "Payment Method", kind: "enum", numeric: false },
   { key: "customer_label", labelKey: "orders.customer", label: "Customer", kind: "string", numeric: false },
-  { key: "total", labelKey: "orders.total", label: "Total", kind: "decimal", numeric: true },
   { key: "item_count", labelKey: "orders.item_count", label: "Item Count", kind: "int", numeric: true },
-  { key: "served_by_label", labelKey: "orders.served_by", label: "Served By", kind: "string", numeric: false },
 ];
 
 const FILTERS = [
-  { field: "service", labelKey: "orders.service", label: "Service", type: "select" },
   { field: "status", labelKey: "orders.status", label: "Status", type: "select" },
+  { field: "service", labelKey: "orders.service", label: "Service", type: "select" },
   { field: "payment_method", labelKey: "orders.payment_method", label: "Payment Method", type: "select" },
   { field: "dining_table", labelKey: "orders.dining_table", label: "Dining Table", type: "select" },
   { field: "created_at", labelKey: "orders.created_at", label: "Created At", type: "date_range" },

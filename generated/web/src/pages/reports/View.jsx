@@ -9,7 +9,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Card, Group, Loader, Menu, Stack, Table, Text } from '@mantine/core';
-import { IconArrowLeft, IconArrowRight, IconBookmark, IconChartArea, IconChartBar, IconChartLine, IconChartPie, IconFileExport, IconFileSpreadsheet, IconFileTypeCsv, IconFilter, IconPrinter, IconSearch, IconTable, IconTruck, IconX } from '@tabler/icons-react';
+import { IconArrowLeft, IconArrowRight, IconBookmark, IconChartArea, IconChartBar, IconChartLine, IconChartPie, IconClipboardList, IconFileExport, IconFileSpreadsheet, IconFileTypeCsv, IconFilter, IconPrinter, IconSearch, IconTable, IconTruck, IconX } from '@tabler/icons-react';
 import { apiDownload, apiGet } from '../../api/client.js';
 import { formatDecimal, formatInteger } from '../../format.js';
 import { bucketLabel } from '../../charts.js';
@@ -52,6 +52,15 @@ const DEFINITIONS = {
     metrics: [{ key: "total", label: "Total", kind: "decimal" }],
     type: "area",
     series: ["total"],
+  },
+  orders_by_status: {
+    name: "orders_by_status",
+    title: "Orders by State",
+    bucket: "none",
+    groupLabel: "State",
+    metrics: [{ key: "orders", label: "Orders", kind: "int" }],
+    type: "bar",
+    series: ["orders"],
   },
   purchases_by_product: {
     name: "purchases_by_product",

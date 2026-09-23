@@ -408,7 +408,7 @@ function MaintenanceFormInner({ initial, record, isNew, id, navigate, queryClien
             />
             <RelationSelect
               table="users"
-              labelKey="id"
+              labelKey="name"
               label={t("maintenance.reported_by", "Reported By")}
               required={ false }
               value={form.values.reported_by_id}
@@ -430,6 +430,7 @@ function MaintenanceFormInner({ initial, record, isNew, id, navigate, queryClien
         {/* The action bar stays reachable on a long form rather than
             sitting below the fold at the bottom of the page. */}
         <Paper
+          className="action-bar"
           {...styleTokens.surface}
           mt="md"
           pos="sticky"
@@ -441,7 +442,7 @@ function MaintenanceFormInner({ initial, record, isNew, id, navigate, queryClien
               <Button
                 type="submit"
                 loading={saving}
-                disabled={!isNew && !canUpdate}
+                disabled={(!isNew && !canUpdate)}
                 leftSection={<IconDeviceFloppy size={16} />}
               >
                 {t('ui.save', 'Save')}

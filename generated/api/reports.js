@@ -31,7 +31,7 @@ const REPORTS = {
              SUM((order_items.quantity * order_items.price)) AS revenue,
              SUM(order_items.quantity) AS items
       FROM order_items
-      %EXTRA%
+      WHERE ((((CASE ((SELECT orders.status FROM orders WHERE orders.id = order_items.order_id) = 'paid') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY bucket
@@ -43,7 +43,7 @@ const REPORTS = {
     // subquery, and that subquery has a WHERE of its own - so sniffing
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
+    hasWhere: true,
   },
   expenses_by_category: {
     name: "expenses_by_category",
@@ -84,7 +84,7 @@ const REPORTS = {
       { key: "total", label: "Total", kind: "decimal" },
     ],
     sql: `
-      SELECT to_char(CAST(expenses.date AS DATE), 'YYYY-MM') AS bucket,
+      SELECT jalali_period(expenses.date, 'month') AS bucket,
              SUM(expenses.amount) AS total
       FROM expenses
       %EXTRA%
@@ -100,6 +100,34 @@ const REPORTS = {
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
     hasWhere: false,
+  },
+  orders_by_status: {
+    name: "orders_by_status",
+    title: "Orders by State",
+    table: "orders",
+    bucket: "none",
+    groupLabel: "State",
+    metrics: [
+      { key: "orders", label: "Orders", kind: "int" },
+    ],
+    sql: `
+      SELECT orders.status AS bucket,
+             COUNT(*) AS orders
+      FROM orders
+      %EXTRA%
+      GROUP BY bucket
+      
+      ORDER BY bucket
+      LIMIT 500
+    `,
+    // Whether the compiled query already opens a WHERE, decided at
+    // generate time rather than by looking for the word in the SQL.
+    // A group axis that hops a belongs_to compiles to a correlated
+    // subquery, and that subquery has a WHERE of its own - so sniffing
+    // the string says "yes" for a query whose top level has none, and
+    // the spliced predicate arrives as `FROM t AND x = ?`.
+    hasWhere: false,
+    ownerColumn: "served_by_id",
   },
   purchases_by_product: {
     name: "purchases_by_product",
@@ -145,7 +173,7 @@ const REPORTS = {
              SUM((order_items.quantity * order_items.price)) AS revenue,
              COUNT(*) AS lines
       FROM order_items
-      %EXTRA%
+      WHERE ((((CASE ((SELECT orders.status FROM orders WHERE orders.id = order_items.order_id) = 'paid') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY bucket
@@ -157,7 +185,7 @@ const REPORTS = {
     // subquery, and that subquery has a WHERE of its own - so sniffing
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
+    hasWhere: true,
   },
   top_products: {
     name: "top_products",
@@ -174,7 +202,7 @@ const REPORTS = {
              SUM(order_items.quantity) AS sold,
              SUM((order_items.quantity * order_items.price)) AS revenue
       FROM order_items
-      %EXTRA%
+      WHERE ((((CASE ((SELECT orders.status FROM orders WHERE orders.id = order_items.order_id) = 'paid') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY sold DESC
@@ -186,7 +214,7 @@ const REPORTS = {
     // subquery, and that subquery has a WHERE of its own - so sniffing
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
+    hasWhere: true,
   },
 };
 

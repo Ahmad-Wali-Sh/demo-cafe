@@ -33,6 +33,7 @@ import {
 import DateField from '../../components/DateField.jsx';
 import LookupSelect from '../../components/LookupSelect.jsx';
 import DateTimeField from '../../components/DateTimeField.jsx';
+import { useMediaQuery } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { IconAlertTriangle, IconArrowBackUp, IconChevronDown, IconChevronUp, IconCircleX, IconClipboardList, IconCopy, IconDeviceFloppy, IconPackage, IconPlus, IconPrinter, IconSend, IconTrash, IconX } from '@tabler/icons-react';
 import { apiDelete, apiGet, apiPost, apiPut } from '../../api/client.js';
@@ -325,6 +326,8 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
   const [header, setHeader] = useState(() =>
     isNew ? { ...EMPTY_HEADER, ...(prefillHeader ?? {}) } : { ...EMPTY_HEADER, ...record }
   );
+  // Phones stack each line as a card rather than scroll a 700px grid.
+  const phone = useMediaQuery('(max-width: 48em)');
   const [lines, setLines] = useState(() =>
     isNew
       ? prefillLines && prefillLines.length > 0
@@ -662,7 +665,6 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
         </Paper>
       )}
 
-
       {/* The header is chosen once; the lines are the work. So what
           stays on screen is the handful of fields that identify the
           document, and the rest - the second date, the rate, three
@@ -729,8 +731,8 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
 
             type="native" rather than the ScrollArea default: a sticky
             head has to stick to the element that actually scrolls. */}
-        <Table.ScrollContainer minWidth={700} maxHeight="min(58vh, 620px)" type="native">
-          <Table {...styleTokens.table} stickyHeader>
+        <Table.ScrollContainer minWidth={phone ? 0 : 700} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
+          <Table {...styleTokens.table} stickyHeader className="line-grid stack-table">
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>{t("purchase_lines.product", "Product")}</Table.Th>
@@ -815,7 +817,7 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
         </Group>
       </Card>
 
-      <Paper {...styleTokens.surface} pos="sticky" bottom={0} style={{ zIndex: 2 }}>
+      <Paper {...styleTokens.surface} pos="sticky" bottom={0} className="action-bar" style={{ zIndex: 2 }}>
         <Group justify="space-between">
           <Group gap="xs">
             <Button onClick={handleSave} loading={saving} leftSection={<IconDeviceFloppy size={16} />}>
@@ -887,7 +889,7 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
   const t = useT();
   return (
     <Table.Tr ref={(node) => registerRow(index, node)}>
-      <Table.Td data-cell={0}>
+      <Table.Td data-cell={0} data-wide data-label={t("purchase_lines.product", "Product")}>
         <RelationSelect
           table="products"
           labelKey="name"
@@ -897,7 +899,7 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
           compact
         />
       </Table.Td>
-      <Table.Td data-cell={1}>
+      <Table.Td data-cell={1} data-label={t("purchase_lines.quantity", "Quantity")}>
         <NumberInput
           allowDecimal={false}
           min={ 1 }
@@ -908,7 +910,7 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
           ta="end"
         />
       </Table.Td>
-      <Table.Td data-cell={2}>
+      <Table.Td data-cell={2} data-label={t("purchase_lines.unit_cost", "Unit Cost")}>
         <NumberInput
           decimalScale={2}
           fixedDecimalScale
@@ -920,10 +922,10 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
           ta="end"
         />
       </Table.Td>
-      <Table.Td className="numeric-cell">
+      <Table.Td className="numeric-cell" data-label={t('ui.amount', 'Amount')}>
         {formatDecimal(lineAmount(line))}
       </Table.Td>
-      <Table.Td>
+      <Table.Td data-actions>
         <ActionIcon
           color="red"
           variant="subtle"

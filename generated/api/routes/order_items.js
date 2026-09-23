@@ -18,7 +18,6 @@ const {
 } = require('../list.js');
 const { EXPORT_ROW_LIMIT, sendExport } = require('../export.js');
 const { record: recordAudit, diff: diffFields } = require('../audit.js');
-const { post: postEntry } = require('../ledger.js');
 const { raise: raiseNotification } = require('../notifications.js');
 const { dbErrorMessage } = require('../constraints.js');
 const { levelFor } = require('../permissions.js');
@@ -212,15 +211,25 @@ router.get('/:id', async (req, res) => {
   res.json(row);
 });
 
+// These are the lines of a orders, and a orders in one of these
+// states is finished: its lines are not changed through this route either.
+const PARENT_LOCKED = ["paid", "refunded", "void"];
+
+async function lockedParentState(parentId) {
+  if (parentId === null || parentId === undefined) return null;
+  const row = await db.get('SELECT status AS state FROM orders WHERE id = ?', [parentId]);
+  return row && PARENT_LOCKED.includes(row.state) ? row.state : null;
+}
+
 router.post('/', async (req, res) => {
   if (permissionLevel('create', req.user.role) !== 'true') {
     return res.status(403).json({ error: 'forbidden' });
   }
   const body = { ...req.body };
-  // Named so the document helpers and the handlers can share one
-  // postSteps template: a line inserted through insertLine is module
-  // scope and has no req.
-  const postUser = req.user;
+  {
+    const state = await lockedParentState(body.order_id);
+    if (state) return res.status(409).json({ error: `this order is ${state.replace(/_/g, ' ')}; its lines can no longer change` });
+  }
   // Built from whatever `body` holds at the moment it is called, not
   // from a snapshot taken earlier. That matters once sequences are in
   // play: the number is allocated inside the transaction, a line above
@@ -258,23 +267,9 @@ router.post('/', async (req, res) => {
       // no row at all.
       newRow.id = info.lastInsertRowid;
       await db.run("UPDATE products SET stock = (stock - CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.quantity, newRow.product_id]);
-      await postEntry({
-        memo: ["Sold ", newRow.quantity, " x ", need(product, "order_items", "product").name].join(''),
-        sourceTable: "order_items",
-        sourceId: info.lastInsertRowid,
-        user: postUser,
-        // One side per line, exactly as the schema wrote it. The
-        // amounts are compiled expressions, not an evaluator reading
-        // strings - and post() refuses the whole entry if they do not
-        // balance, which rolls back the write that triggered it.
-        lines: [
-          { account: "1000", debit: (newRow.quantity * newRow.price) },
-          { account: "4000", credit: (newRow.quantity * newRow.price) },
-        ],
-      });
       if (((need(product, "order_items", "product").stock - newRow.quantity) < 10)) await raiseNotification({
         title: ["Low stock: ", need(product, "order_items", "product").name].join(''),
-        body: ["Down to ", (need(product, "order_items", "product").stock - newRow.quantity), " after this sale."].join(''),
+        body: ["Down to ", (need(product, "order_items", "product").stock - newRow.quantity), " after this order."].join(''),
         level: "warning",
         link: "products",
         linkId: newRow.product_id,
@@ -304,10 +299,11 @@ router.put('/:id', async (req, res) => {
   const level = permissionLevel('update', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   const body = { ...req.body };
-  // Named so the document helpers and the handlers can share one
-  // postSteps template: a line inserted through insertLine is module
-  // scope and has no req.
-  const postUser = req.user;
+  {
+    const line = await db.get('SELECT order_id FROM order_items WHERE id = ?', [req.params.id]);
+    const state = (await lockedParentState(line?.order_id)) || (await lockedParentState(body.order_id));
+    if (state) return res.status(409).json({ error: `this order is ${state.replace(/_/g, ' ')}; its lines can no longer change` });
+  }
   const fields = WRITABLE_COLUMNS.filter((c) => body[c] !== undefined);
   if (fields.length === 0) {
     return res.status(400).json({ error: 'no writable fields provided' });
@@ -345,7 +341,11 @@ router.put('/:id', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   const level = permissionLevel('delete', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
-  const postUser = req.user;
+  {
+    const line = await db.get('SELECT order_id FROM order_items WHERE id = ?', [req.params.id]);
+    const state = await lockedParentState(line?.order_id);
+    if (state) return res.status(409).json({ error: `this order is ${state.replace(/_/g, ' ')}; its lines can no longer change` });
+  }
   try {
     const fetchParams = [req.params.id];
     // Fetched with the full SELECT when an action reads a computed
@@ -354,25 +354,10 @@ router.delete('/:id', async (req, res) => {
     let fetchSql = `SELECT * FROM order_items WHERE id = ?`;
     const oldRow = await db.get(fetchSql, fetchParams);
     if (!oldRow) return res.status(404).json({ error: 'order_items not found' });
-    const product = oldRow?.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [oldRow.product_id]);
     const txn = async () => {
     return db.tx(async () => {
       const info = await db.run(DELETE_SQL, deleteParams(req.params.id));
       await db.run("UPDATE products SET stock = (stock + CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.quantity, oldRow.product_id]);
-      await postEntry({
-        memo: ["Reversed ", oldRow.quantity, " x ", need(product, "order_items", "product").name].join(''),
-        sourceTable: "order_items",
-        sourceId: oldRow.id,
-        user: postUser,
-        // One side per line, exactly as the schema wrote it. The
-        // amounts are compiled expressions, not an evaluator reading
-        // strings - and post() refuses the whole entry if they do not
-        // balance, which rolls back the write that triggered it.
-        lines: [
-          { account: "4000", debit: (oldRow.quantity * oldRow.price) },
-          { account: "1000", credit: (oldRow.quantity * oldRow.price) },
-        ],
-      });
       return info;
     });
   };

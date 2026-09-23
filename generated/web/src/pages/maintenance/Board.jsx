@@ -242,6 +242,7 @@ function labelFor(value) {
 }
 
 function Card({ row, draggable, dragging, onDragStart, onDragEnd, onOpen }) {
+  const t = useT();
   return (
     <Box
       className="board-card"
@@ -265,24 +266,34 @@ function Card({ row, draggable, dragging, onDragStart, onDragEnd, onOpen }) {
     >
       <Group justify="space-between" wrap="nowrap" gap="xs" align="flex-start">
         <Text fw={600} size="sm" lineClamp={2}>
-          {formatValue(row.subject, "string") || `#${row.id}`}
+          {cardValue(t, row.subject, "string", "maintenance.subject") || `#${row.id}`}
         </Text>
         {row.priority !== null && row.priority !== undefined && (
           <Badge variant="light" size="sm" style={{ flex: 'none' }}>
-            {formatValue(row.priority, "enum")}
+            {cardValue(t, row.priority, "enum", "maintenance.priority")}
           </Badge>
         )}
       </Group>
       {row.reported_by_label && (
         <Text size="xs" c="dimmed" lineClamp={1} mt={2}>
-          {formatValue(row.reported_by_label, "string")}
+          {cardValue(t, row.reported_by_label, "string", "maintenance.reported_by")}
         </Text>
       )}
       <Group gap="xs" mt={6} wrap="nowrap">
         <Text size="xs" c="dimmed">
-          {formatValue(row.created_at, "datetime")}
+          {cardValue(t, row.created_at, "datetime", "ui.created_at")}
         </Text>
       </Group>
     </Box>
   );
+}
+
+// A card value as the rest of the app writes it: an enum by its label
+// ("By the window", not "window"), everything else through formatValue.
+function cardValue(t, value, kind, labelKey) {
+  if (kind === 'enum' && value) {
+    const text = String(value).replace(/[_-]+/g, ' ');
+    return t(`${labelKey}.${value}`, text.charAt(0).toUpperCase() + text.slice(1));
+  }
+  return formatValue(value, kind);
 }

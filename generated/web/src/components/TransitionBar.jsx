@@ -17,7 +17,7 @@
 // sentence there matters.
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button, Group, Modal, Stack, Text } from '@mantine/core';
+import { Button, Group, Modal, NumberInput, SegmentedControl, Select, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { apiPost } from '../api/client.js';
 import { useT } from '../i18n.jsx';
@@ -33,6 +33,9 @@ export default function TransitionBar({
   // permissions. Cosmetic filtering only - the route checks it too.
   role,
   onDone,
+  // onMoved(to) runs after a successful move, before onDone - the page
+  // uses it to print what a move into that state prints.
+  onMoved,
   size = 'sm',
 }) {
   // `say` rather than `t`: this component maps the transition list with
@@ -42,6 +45,10 @@ export default function TransitionBar({
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(null);
   const [confirming, setConfirming] = useState(null);
+  // A move that asks for values opens a dialog first; `asking` is that
+  // move, `answers` what has been filled in so far.
+  const [asking, setAsking] = useState(null);
+  const [answers, setAnswers] = useState({});
 
   const available = transitions.filter((t) => {
     if (t.from !== current && t.from !== '*') return false;
@@ -53,13 +60,28 @@ export default function TransitionBar({
 
   if (available.length === 0) return null;
 
-  async function move(transition) {
+  function start(transition) {
+    if (transition.ask?.length) {
+      // Enums start on their first value: "cash" is the usual answer to
+      // "how was it paid", and a dialog that opens with nothing chosen is
+      // a dialog that is submitted with nothing chosen.
+      setAnswers(Object.fromEntries(transition.ask.map((f) => [f.key, f.kind === 'enum' ? f.values[0] : f.kind === 'boolean' ? false : ''])));
+      setAsking(transition);
+      return;
+    }
+    if (transition.confirm) setConfirming(transition);
+    else move(transition);
+  }
+
+  async function move(transition, values) {
     setPending(transition.to);
     setConfirming(null);
+    setAsking(null);
     try {
-      const row = await apiPost(`/${table}/${recordId}/transition`, { to: transition.to });
+      const row = await apiPost(`/${table}/${recordId}/transition`, values ? { to: transition.to, values } : { to: transition.to });
       queryClient.invalidateQueries({ queryKey: [table] });
       notifications.show({ color: 'teal', message: say(transition.labelKey, transition.label) });
+      onMoved?.(transition.to, row);
       onDone?.(row);
     } catch (err) {
       // Either a guard refused it, or an on_update action did. Both
@@ -83,7 +105,7 @@ export default function TransitionBar({
             loading={pending === t.to}
             disabled={pending !== null && pending !== t.to}
             leftSection={t.Icon ? <t.Icon size={16} /> : undefined}
-            onClick={() => (t.confirm ? setConfirming(t) : move(t))}
+            onClick={() => start(t)}
           >
             {say(t.labelKey, t.label)}
           </Button>
@@ -106,6 +128,96 @@ export default function TransitionBar({
           </Group>
         </Stack>
       </Modal>
+
+      {/* The values a move asks for. Required, every one: an asked value
+          left empty is refused by the server with the same sentence. */}
+      <Modal opened={asking !== null} onClose={() => setAsking(null)} title={asking ? say(asking.labelKey, asking.label) : ''} size="sm">
+        {asking && (
+          <Stack gap="md">
+            {asking.ask.map((f) => (
+              <AskInput
+                key={f.key}
+                field={f}
+                value={answers[f.key]}
+                onChange={(v) => setAnswers((a) => ({ ...a, [f.key]: v }))}
+                say={say}
+              />
+            ))}
+            <Group justify="flex-end">
+              <Button variant="default" onClick={() => setAsking(null)}>
+                {say('ui.cancel', 'Cancel')}
+              </Button>
+              <Button
+                color={asking.color}
+                loading={pending === asking.to}
+                disabled={asking.ask.some((f) => answers[f.key] === '' || answers[f.key] === null || answers[f.key] === undefined)}
+                onClick={() => move(asking, answers)}
+              >
+                {say(asking.labelKey, asking.label)}
+              </Button>
+            </Group>
+          </Stack>
+        )}
+      </Modal>
     </>
   );
+}
+
+// humanize writes an enum value the way a person would: "dine_in" is
+// "Dine in". Used only when the schema gave the value no label.
+export function humanizeValue(value) {
+  const s = String(value ?? '').replace(/[_-]+/g, ' ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// AskInput is one asked field, drawn for its type. Exported: the register
+// asks the same questions when it takes payment.
+export function AskInput({ field, value, onChange, say }) {
+  const label = say(field.labelKey, field.label);
+  switch (field.kind) {
+    case 'enum': {
+      const data = field.values.map((v) => ({ value: v, label: say(`${field.labelKey}.${v}`, humanizeValue(v)) }));
+      // Buttons while they fit on a phone, a dropdown beyond that.
+      return data.length <= 4 ? (
+        <Stack gap={6}>
+          <Text size="sm" fw={500}>
+            {label}
+          </Text>
+          <SegmentedControl fullWidth data={data} value={value ?? ''} onChange={onChange} />
+        </Stack>
+      ) : (
+        <Select label={label} data={data} value={value || null} onChange={(v) => onChange(v ?? '')} withAsterisk />
+      );
+    }
+    case 'int':
+    case 'decimal':
+      return (
+        <NumberInput
+          label={label}
+          value={value}
+          onChange={onChange}
+          allowDecimal={field.kind === 'decimal'}
+          withAsterisk
+          inputMode={field.kind === 'decimal' ? 'decimal' : 'numeric'}
+        />
+      );
+    case 'boolean':
+      return <Switch label={label} checked={Boolean(value)} onChange={(e) => onChange(e.currentTarget.checked)} />;
+    case 'text':
+      return <Textarea label={label} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} autosize minRows={2} withAsterisk />;
+    case 'date':
+      return <TextInput type="date" label={label} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} withAsterisk />;
+    case 'datetime':
+      return (
+        <TextInput
+          type="datetime-local"
+          label={label}
+          value={(value ?? '').replace(' ', 'T').slice(0, 16)}
+          onChange={(e) => onChange(e.currentTarget.value ? `${e.currentTarget.value.replace('T', ' ')}:00` : '')}
+          withAsterisk
+        />
+      );
+    default:
+      return <TextInput label={label} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} withAsterisk />;
+  }
 }

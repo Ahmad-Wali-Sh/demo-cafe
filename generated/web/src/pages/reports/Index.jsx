@@ -18,7 +18,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Box, Button, Card, Group, Loader, Stack, Text, Title } from '@mantine/core';
-import { IconArrowLeft, IconArrowRight, IconBookmark, IconChartArea, IconChartBar, IconChartLine, IconChartPie, IconFileExport, IconFileSpreadsheet, IconFileTypeCsv, IconFilter, IconPrinter, IconSearch, IconTable, IconTruck, IconX } from '@tabler/icons-react';
+import { IconArrowLeft, IconArrowRight, IconBookmark, IconChartArea, IconChartBar, IconChartLine, IconChartPie, IconClipboardList, IconFileExport, IconFileSpreadsheet, IconFileTypeCsv, IconFilter, IconPrinter, IconSearch, IconTable, IconTruck, IconX } from '@tabler/icons-react';
 import { apiGet } from '../../api/client.js';
 import { styleTokens, accentVars } from '../../theme.js';
 import PageHeader from '../../components/PageHeader.jsx';
@@ -54,6 +54,14 @@ const CHROME = {
     color: "brand",
     type: "area",
     series: ["total"],
+  },
+  orders_by_status: {
+    name: "orders_by_status",
+    title: "Orders by State",
+    Icon: IconClipboardList,
+    color: "brand",
+    type: "bar",
+    series: ["orders"],
   },
   purchases_by_product: {
     name: "purchases_by_product",

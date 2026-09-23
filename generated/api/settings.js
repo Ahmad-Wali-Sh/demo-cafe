@@ -25,10 +25,10 @@ const router = express.Router();
 const publicRouter = express.Router();
 
 const SETTINGS_ID = 1;
-const COLUMNS = ["app_name", "logo", "address", "phone", "currency", "low_stock_threshold"];
+const COLUMNS = ["app_name", "logo", "address", "phone", "currency", "low_stock_threshold", "receipt_footer"];
 // Upload settings hold a path the server assigns, so they are readable
 // but never writable through the JSON body.
-const WRITABLE = ["app_name", "address", "phone", "currency", "low_stock_threshold"];
+const WRITABLE = ["app_name", "address", "phone", "currency", "low_stock_threshold", "receipt_footer"];
 
 const SELECT_SQL = `SELECT id, ${COLUMNS.join(', ')}, created_at, updated_at FROM settings WHERE id = ${SETTINGS_ID}`;
 

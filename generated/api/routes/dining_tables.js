@@ -394,12 +394,15 @@ router.post('/:id/transition', async (req, res) => {
         : `"${from}" is a final state`,
     });
   }
+  const values = {};
+  const setSql = ['status = ?', ...Object.keys(values).map((k) => `${k} = ?`)].join(', ');
+  const setParams = [to, ...Object.values(values)];
 
   try {
     // One transaction for the move and the record of it: an audit entry
     // that outlives a rolled-back write is a lie about what happened.
     await db.tx(async () => {
-      await db.run(`UPDATE dining_tables SET status = ? WHERE id = ?`, [to, req.params.id]);
+      await db.run(`UPDATE dining_tables SET ${setSql} WHERE id = ?`, [...setParams, req.params.id]);
       await recordAudit('dining_tables', req.params.id, 'update', req.user, { status: [from, to] });
     });
 

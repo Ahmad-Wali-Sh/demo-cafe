@@ -26,17 +26,29 @@ export const DATE_STYLES = ['short', 'long', 'iso'];
 // the schema's own ui.style and ui.color are validated against.
 export const STYLES = ["classic", "soft", "compact", "elevated", "editorial", "modern", "minimal"];
 export const ACCENTS = ["brand", "gray", "red", "pink", "grape", "violet", "indigo", "blue", "cyan", "teal", "green", "lime", "yellow", "orange"];
+export const CALENDARS = ['jalali', 'gregorian'];
 
 const DEFAULTS = {
   // Which numerals dates and numbers are written in. `native` means the
   // ones the active language actually uses - Persian-Indic for Persian.
-  digits: "latin",
+  digits: "native",
+  // Whether the reader picked the digits themselves. Until they do,
+  // `native` follows the page: Persian-Indic on a Dari or Pashto page,
+  // Latin on an English one - an English screen full of ۱۲۳ reads as a
+  // mistake, not as a preference.
+  digitsChosen: false,
   // short: 12 Mar 2026. long: 12 March 2026. iso: 2026-03-12, which is
   // what you want when the value is going to be read next to the
   // database.
   dateStyle: 'short',
   style: "soft",
   accent: 'brand',
+  // Which calendar dates are WRITTEN in. Never which calendar they are
+  // stored in - that is ISO Gregorian, always, and nothing here can
+  // change it. The schema chose this starting value; the reader can
+  // move it, because "which calendar can you read at a glance" is a
+  // fact about the reader.
+  calendar: "jalali",
 };
 
 function read() {
@@ -46,9 +58,11 @@ function read() {
     const parsed = JSON.parse(raw);
     return {
       digits: DIGIT_STYLES.includes(parsed.digits) ? parsed.digits : DEFAULTS.digits,
+      digitsChosen: parsed.digitsChosen === true,
       dateStyle: DATE_STYLES.includes(parsed.dateStyle) ? parsed.dateStyle : DEFAULTS.dateStyle,
       style: STYLES.includes(parsed.style) ? parsed.style : DEFAULTS.style,
       accent: ACCENTS.includes(parsed.accent) ? parsed.accent : DEFAULTS.accent,
+      calendar: CALENDARS.includes(parsed.calendar) ? parsed.calendar : DEFAULTS.calendar,
     };
   } catch {
     return DEFAULTS;
@@ -72,7 +86,10 @@ export function getPrefs() {
 
 export function setPref(key, value) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...snapshot, [key]: value }));
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ ...snapshot, [key]: value, ...(key === 'digits' ? { digitsChosen: true } : {}) })
+    );
   } catch {
     // A browser with storage disabled still gets a working application,
     // just one that forgets the choice on reload.

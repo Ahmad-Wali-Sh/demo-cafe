@@ -59,7 +59,7 @@ export default function PageHeader({
       </Group>
 
       {actions && (
-        <Group gap="xs" wrap="nowrap" className="no-print">
+        <Group gap="xs" wrap="wrap" className="no-print">
           {actions}
         </Group>
       )}

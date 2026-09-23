@@ -15,14 +15,19 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-# npm ci when a lockfile exists, so a rebuild installs exactly what the
-# last one did; npm install the first time, which writes that lockfile.
+# npm ci when a lockfile exists and still matches package.json, so a
+# rebuild installs exactly what the last one did. npm install otherwise:
+# the first time, and after a regenerate that added a dependency (a Jalali
+# calendar, a QR code on a receipt) - which brings the lockfile up to date
+# for the next build to pin again. Commit it.
 install() {
-  if [ -f package-lock.json ]; then
-    npm ci --no-audit --no-fund "$@"
-  else
-    npm install --no-audit --no-fund "$@"
+  if [ -f package-lock.json ] && npm ci --no-audit --no-fund "$@" 2>/dev/null; then
+    return 0
   fi
+  if [ -f package-lock.json ]; then
+    echo "  package-lock.json is behind package.json; updating it"
+  fi
+  npm install --no-audit --no-fund "$@"
 }
 
 echo "api: installing production dependencies"

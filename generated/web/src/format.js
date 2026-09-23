@@ -10,25 +10,36 @@
 // whatever the display calendar is, so only the formatting layer ever
 // converts - which means only the formatting layer ever has to change.
 import { getPrefs } from './prefs.js';
+import * as jalali from './jalali.js';
 
 // The display calendar. It changes how a date is WRITTEN, never what is
 // stored: the database holds ISO Gregorian either way.
-export const CALENDAR = "gregorian";
-
+//
+// This app ships both, so the answer is a fact about the reader rather
+// than about the build: `calendar` in prefs.js, defaulting to what the
+// schema chose. Every function below asks jalaliOn() instead of being
+// compiled one way, which is why a toggle in the header can change the
+// whole application without a regenerate.
 export function calendar() {
-  return CALENDAR;
+  return getPrefs().calendar;
 }
 
 export function jalaliOn() {
-  return false;
+  return getPrefs().calendar === 'jalali';
 }
 
 // Which numerals to draw. The schema picks the default; the reader can
 // override it, because "can you read Persian-Indic digits at a glance"
 // is a fact about the reader, not about the business.
 function digits() {
-  if (getPrefs().digits !== 'native') return 'latin';
-  return 'native';
+  const prefs = getPrefs();
+  if (prefs.digits !== 'native') return 'latin';
+  // Not chosen by the reader: native digits only where the page itself is
+  // written right to left (Dari, Pashto).
+  if (!prefs.digitsChosen && typeof document !== 'undefined' && document.documentElement.dir !== 'rtl') return 'latin';
+  // 'persian' is what jalali.js understands; 'native' is what Intl does.
+  // Which one "native digits" means depends on the calendar being drawn.
+  return jalaliOn() ? 'persian' : 'native';
 }
 
 // The three date shapes, as a closed set. `iso` exists because a value
@@ -53,9 +64,21 @@ function dateTimeOptions() {
 // place in the platform where "write this in Persian numerals" is a
 // supported request rather than a string substitution.
 function numberLocale() {
-  const base = locale();
-  if (digits() !== 'latin' && base) return `${base}-u-nu-arabext`;
+  const base = gregorianLocale();
+  if (digits() !== 'latin' && base) return `${base}-nu-arabext`;
   return base;
+}
+
+// gregorianLocale is the locale with the Gregorian calendar pinned.
+//
+// Intl picks a locale's own calendar when it is not told, and for `fa`
+// that is the Persian calendar with IRANIAN month names: a Gregorian app
+// switched to Dari would draw "۱ مهر" where it meant 23 September, in the
+// neighbouring country's words. Every Gregorian date this file writes
+// goes through here; Jalali dates never reach Intl at all (jalali.js).
+function gregorianLocale() {
+  const base = locale();
+  return base ? `${base}-u-ca-gregory` : 'en-u-ca-gregory';
 }
 
 // The locale every format below renders in.
@@ -111,13 +134,37 @@ export function parseStored(value) {
 export function formatDate(value) {
   const d = parseStored(value);
   if (!d) return '';
+  if (jalaliOn()) return jalali.formatDate(d, { digits: digits() });
   if (getPrefs().dateStyle === 'iso') return toISODate(d);
   return d.toLocaleDateString(numberLocale(), dateOptions());
+}
+
+// The calendar report buckets are grouped in. Fixed when the app was
+// generated, because the grouping is SQL (jalali_period for a Jalali
+// month): a reader who switches to Gregorian still reads a report whose
+// months are Jalali months, so its labels must say so.
+const REPORT_CALENDAR = "jalali";
+
+// bucketLabel writes one report bucket: a day in the reader's calendar
+// (a day is the same day in both), a month in the calendar the rows were
+// grouped by. Everything else is shown as it came.
+export function bucketLabel(value, bucket) {
+  if (value === null || value === undefined || value === '') return '';
+  const s = String(value);
+  if (bucket === 'day') return formatDate(s) || s;
+  if (bucket === 'month') {
+    const [y, m] = s.split('-').map(Number);
+    if (!y || !m) return s;
+    if (REPORT_CALENDAR === 'jalali') return `${jalali.MONTH_NAMES[m - 1]} ${y}`;
+    return new Date(y, m - 1, 1).toLocaleDateString(gregorianLocale(), { month: 'short', year: 'numeric' });
+  }
+  return s;
 }
 
 export function formatDateTime(value) {
   const d = parseStored(value);
   if (!d) return '';
+  if (jalaliOn()) return jalali.formatDateTime(d, { digits: digits() });
   return d.toLocaleString(numberLocale(), dateTimeOptions());
 }
 
@@ -173,6 +220,7 @@ export function formatDecimal(value, fractionDigits = 2) {
 export function formatTime(value) {
   const d = parseStored(value);
   if (!d) return '';
+  if (jalaliOn()) return jalali.formatDateTime(d, { digits: digits() }).split(' ').pop();
   return d.toLocaleTimeString(numberLocale(), { hour: '2-digit', minute: '2-digit' });
 }
 
@@ -193,19 +241,25 @@ export function formatTime(value) {
 // weekdayLabels returns the seven column headings, starting on whatever
 // day the display calendar's week starts on.
 export function weekdayLabels() {
+  if (jalaliOn()) return jalali.WEEKDAY_NAMES;
   // Built from a known Sunday rather than hardcoded, so the headings
   // follow the active language like every other string.
   const sunday = new Date(2024, 0, 7);
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(sunday);
     d.setDate(sunday.getDate() + i);
-    return d.toLocaleDateString(locale(), { weekday: 'short' });
+    return d.toLocaleDateString(gregorianLocale(), { weekday: 'short' });
   });
 }
 
 // monthLabel names the month `anchor` falls in, in the display calendar.
 export function monthLabel(anchor) {
-  return anchor.toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
+  if (jalaliOn()) {
+    const { jy, jm } = jalali.fromDate(anchor);
+    const year = digits() === 'persian' ? jalali.toPersianDigits(String(jy)) : String(jy);
+    return `${jalali.MONTH_NAMES[jm - 1]} ${year}`;
+  }
+  return anchor.toLocaleDateString(gregorianLocale(), { month: 'long', year: 'numeric' });
 }
 
 // monthGrid returns the whole grid the calendar page draws: every cell
@@ -217,6 +271,32 @@ export function monthLabel(anchor) {
 // empty.
 export function monthGrid(anchor) {
   const days = [];
+  if (jalaliOn()) {
+  const { jy, jm } = jalali.fromDate(anchor);
+  const length = jalali.monthLength(jy, jm);
+  const first = jalali.toDate(jy, jm, 1);
+  // Jalali weeks start Saturday; JS getDay() counts from Sunday.
+  const lead = (first.getDay() + 1) % 7;
+
+  const start = new Date(first);
+  start.setDate(first.getDate() - lead);
+
+  for (let i = 0; i < 42; i++) {
+    const date = new Date(start);
+    date.setDate(start.getDate() + i);
+    const cell = jalali.fromDate(date);
+    const inMonth = cell.jy === jy && cell.jm === jm;
+    days.push({
+      date,
+      iso: toISODate(date),
+      inMonth,
+      label: digits() === 'persian' ? jalali.toPersianDigits(String(cell.jd)) : String(cell.jd),
+    });
+    // Six rows is the most any month needs; stop early once the month
+    // is finished and the row is complete.
+    if (i >= 27 && cell.jd >= length && (i + 1) % 7 === 0) break;
+  }
+  } else {
   const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
   const lead = first.getDay();
 
@@ -229,6 +309,7 @@ export function monthGrid(anchor) {
     const inMonth = date.getMonth() === anchor.getMonth() && date.getFullYear() === anchor.getFullYear();
     days.push({ date, iso: toISODate(date), inMonth, label: String(date.getDate()) });
     if (i >= 27 && !inMonth && (i + 1) % 7 === 0) break;
+  }
   }
 
   return {

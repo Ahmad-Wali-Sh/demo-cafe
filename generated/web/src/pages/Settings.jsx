@@ -15,7 +15,7 @@
 // Each section is a real URL, so a link to "the user list" is a link.
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Box, Paper, Stack, Text, UnstyledButton } from '@mantine/core';
-import { IconAdjustments, IconBuildingStore, IconSettings, IconShieldLock, IconUserCircle, IconUsers } from '@tabler/icons-react';
+import { IconAdjustments, IconBuildingStore, IconPrinter, IconSettings, IconShieldLock, IconUserCircle, IconUsers } from '@tabler/icons-react';
 import { styleTokens } from '../theme.js';
 import PageHeader from '../components/PageHeader.jsx';
 import { useT } from '../i18n.jsx';
@@ -24,6 +24,7 @@ import GeneralSettings from './settings/General.jsx';
 import AccountSettings from './settings/Account.jsx';
 import Preferences from './settings/Preferences.jsx';
 import Roles from './settings/Roles.jsx';
+import PrintLayouts from './settings/PrintLayouts.jsx';
 import Users from './Users.jsx';
 
 // The sections this schema actually has. A section for a feature that is
@@ -62,6 +63,16 @@ const SECTIONS = [
     description: "What each role may do, per table and per verb.",
     Icon: IconShieldLock,
     Component: Roles,
+    // About every table at once, so it cannot be one table's permission.
+    requiresFullAccess: true,
+  },
+  {
+    path: "print",
+    key: "print",
+    label: "Printing",
+    description: "Choose what each printed sheet shows, its title, paper and copies.",
+    Icon: IconPrinter,
+    Component: PrintLayouts,
     // About every table at once, so it cannot be one table's permission.
     requiresFullAccess: true,
   },
@@ -144,6 +155,7 @@ export default function Settings() {
             <Route path="account" element={<AccountSettings />} />
             <Route path="preferences" element={<Preferences />} />
             <Route path="roles" element={<Roles />} />
+            <Route path="print" element={<PrintLayouts />} />
             <Route path="users" element={<Users />} />
             {/* An unknown section is a stale bookmark, not an error
                 page: send it to the first section this role can see. */}

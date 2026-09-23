@@ -77,22 +77,6 @@ export function seriesColors(count, scheme, brandColor) {
 }
 
 // A bucket label is a date for most reports and a plain value for the
-// rest; the report says which, so this does not have to guess.
-export function bucketLabel(value, bucket) {
-  if (value === null || value === undefined || value === '') return '';
-  const s = String(value);
-
-  switch (bucket) {
-    case 'day': {
-      const d = new Date(s + 'T00:00:00');
-      return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    }
-    case 'month': {
-      const [year, month] = s.split('-');
-      const d = new Date(Number(year), Number(month) - 1, 1);
-      return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
-    }
-    default:
-      return s;
-  }
-}
+// rest. Written by format.js, which knows the display calendar and the
+// calendar the report's months were grouped in.
+export { bucketLabel } from './format.js';

@@ -289,6 +289,7 @@ function SuppliersFormInner({ initial, record, isNew, id, navigate, queryClient,
         {/* The action bar stays reachable on a long form rather than
             sitting below the fold at the bottom of the page. */}
         <Paper
+          className="action-bar"
           {...styleTokens.surface}
           mt="md"
           pos="sticky"
@@ -300,7 +301,7 @@ function SuppliersFormInner({ initial, record, isNew, id, navigate, queryClient,
               <Button
                 type="submit"
                 loading={saving}
-                disabled={!isNew && !canUpdate}
+                disabled={(!isNew && !canUpdate)}
                 leftSection={<IconDeviceFloppy size={16} />}
               >
                 {t('ui.save', 'Save')}

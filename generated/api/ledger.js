@@ -41,7 +41,7 @@ const CURRENCY = "AFN";
 // read permission: a trial balance built from expenses IS the expenses,
 // summed. `own` does not qualify - it grants a role its own rows, while
 // a trial balance sums everybody's.
-const POSTING_TABLES = ["expenses", "order_items", "purchase_lines"];
+const POSTING_TABLES = ["expenses", "orders", "purchase_lines"];
 
 
 // Amounts are compared to the cent, not exactly. Two decimal

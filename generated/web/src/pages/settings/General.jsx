@@ -40,6 +40,7 @@ const DEFAULTS = {
   phone: "+93 700 000 000",
   currency: "AFN",
   low_stock_threshold: 5,
+  receipt_footer: "Thank you - see you again soon.",
 };
 
 export default function GeneralSettings() {
@@ -173,6 +174,15 @@ export default function GeneralSettings() {
             value={values.low_stock_threshold}
             onChange={(v) => set("low_stock_threshold", v)}
             disabled={!canEdit}
+          />
+          <Textarea
+            label={t("settings.receipt_footer", "Receipt Footer")}
+            autosize
+            minRows={2}
+            value={values.receipt_footer ?? ''}
+            onChange={(e) => set("receipt_footer", e.currentTarget.value)}
+            disabled={!canEdit}
+            style={{ gridColumn: '1 / -1' }}
           />
         </SimpleGrid>
       </Card>

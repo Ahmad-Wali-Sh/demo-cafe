@@ -263,7 +263,7 @@ function ShiftsFormInner({ initial, record, isNew, id, navigate, queryClient, em
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md" verticalSpacing="md">
             <RelationSelect
               table="users"
-              labelKey="id"
+              labelKey="name"
               label={t("shifts.staff", "Staff")}
               required={ false }
               value={form.values.staff_id}
@@ -302,6 +302,7 @@ function ShiftsFormInner({ initial, record, isNew, id, navigate, queryClient, em
         {/* The action bar stays reachable on a long form rather than
             sitting below the fold at the bottom of the page. */}
         <Paper
+          className="action-bar"
           {...styleTokens.surface}
           mt="md"
           pos="sticky"
@@ -313,7 +314,7 @@ function ShiftsFormInner({ initial, record, isNew, id, navigate, queryClient, em
               <Button
                 type="submit"
                 loading={saving}
-                disabled={!isNew && !canUpdate}
+                disabled={(!isNew && !canUpdate)}
                 leftSection={<IconDeviceFloppy size={16} />}
               >
                 {t('ui.save', 'Save')}

@@ -21,12 +21,13 @@ import {
   useMantineColorScheme,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconBox, IconBriefcase, IconBuildingStore, IconCalculator, IconCalendarEvent, IconCash, IconCashRegister, IconChartBar, IconChevronRight, IconClipboardList, IconClock, IconCoffee, IconDashboard, IconHistory, IconLanguage, IconLayoutGrid, IconLayoutSidebar, IconLayoutSidebarRight, IconListDetails, IconLogout, IconMoon, IconSearch, IconSettings, IconSun, IconTags, IconTools, IconTruck, IconUser, IconUserCircle, IconUsers } from '@tabler/icons-react';
+import { IconBox, IconBriefcase, IconBuildingStore, IconCalculator, IconCalendar, IconCalendarEvent, IconCash, IconCashRegister, IconChartBar, IconChevronRight, IconClipboardList, IconClock, IconCoffee, IconDashboard, IconHistory, IconLanguage, IconLayoutGrid, IconLayoutSidebar, IconLayoutSidebarRight, IconListDetails, IconLogout, IconMoon, IconSearch, IconSettings, IconSun, IconTags, IconTools, IconTruck, IconUser, IconUserCircle, IconUsers } from '@tabler/icons-react';
 import CommandPalette from './components/CommandPalette.jsx';
 import NotificationBell from './components/NotificationBell.jsx';
 import NotificationsPage from './pages/Notifications.jsx';
 import { accentVars, styleTokens } from './theme.js';
 import { LANGUAGES, useLanguage, useT } from './i18n.jsx';
+import { setPref, usePrefs } from './prefs.js';
 import { useSettings, logoUrl } from './hooks/useSettings.js';
 // Always: even a schema with no settings: block has preferences to
 // offer, and one with auth has a profile and a password. "Settings" as a
@@ -65,7 +66,8 @@ import OrdersPOS from './pages/orders/POS.jsx';
 import OrdersDocument from './pages/orders/Document.jsx';
 import OrdersList from './pages/orders/List.jsx';
 import OrdersListPrint from './pages/orders/ListPrint.jsx';
-import OrdersDocumentPrint from './pages/orders/DocumentPrint.jsx';
+import OrdersPrintKitchen from './pages/orders/PrintKitchen.jsx';
+import OrdersPrintReceipt from './pages/orders/PrintReceipt.jsx';
 import ProductsList from './pages/products/List.jsx';
 import ProductsForm from './pages/products/Form.jsx';
 import ProductsListPrint from './pages/products/ListPrint.jsx';
@@ -298,7 +300,7 @@ function Brand() {
     <UnstyledButton component={Link} to="/" aria-label="Cafe">
       <Group gap="xs" wrap="nowrap">
         {logo && <Image src={logo} h={30} w="auto" fit="contain" alt="" />}
-        <Title order={4} fw={700} lh={1}>
+        <Title order={4} fw={700} lh={1} className="app-brand-name">
           {settings.app_name || 'Cafe'}
         </Title>
       </Group>
@@ -307,6 +309,38 @@ function Brand() {
 }
 // Home is the dashboard when the schema declares one.
 const Home = Dashboard;
+// Solar Hijri or Gregorian, for everything on the screen at once.
+//
+// It writes the same preference the Preferences page does, and it is
+// here as well because the calendar is not a thing somebody sets once:
+// it is a thing they change halfway through reading a supplier's bill.
+// What is STORED never moves - the database holds ISO Gregorian either
+// way - so this is a change of writing, not of meaning.
+function CalendarToggle() {
+  const prefs = usePrefs();
+  const t = useT();
+  const jalali = prefs.calendar === 'jalali';
+
+  return (
+    <Tooltip label={`${t('ui.calendar', 'Calendar')}: ${jalali ? t('ui.calendar_jalali', 'Solar Hijri') : t('ui.calendar_gregorian', 'Gregorian')}`}>
+      <UnstyledButton
+        aria-label={t('ui.calendar', 'Calendar')}
+        px="xs"
+        py={4}
+        onClick={() => setPref('calendar', jalali ? 'gregorian' : 'jalali')}
+      >
+        <Group gap={6} wrap="nowrap">
+          <IconCalendar size={16} stroke={1.6} />
+          {/* The name on wider screens; a phone's header has no room for
+              it, and the tooltip still says it. */}
+          <Text size="sm" fw={600} visibleFrom="sm">
+            {jalali ? t('ui.calendar_jalali', 'Solar Hijri') : t('ui.calendar_gregorian', 'Gregorian')}
+          </Text>
+        </Group>
+      </UnstyledButton>
+    </Tooltip>
+  );
+}
 // Offered only when the application actually has more than one language;
 // a picker with one entry is a control that does nothing.
 function LanguageMenu() {
@@ -537,8 +571,16 @@ function Shell() {
           <Group gap={4} wrap="nowrap">
             <SearchTrigger onOpen={palette.open} />
             <NotificationBell t={t} />
+            {/* Wider screens only: a phone header has room for the
+                everyday controls, and both of these are in
+                Settings > Preferences. */}
+            <Box visibleFrom="sm">
+              <CalendarToggle />
+            </Box>
             <LanguageMenu />
-            <ColorSchemeToggle />
+            <Box visibleFrom="sm">
+              <ColorSchemeToggle />
+            </Box>
             <UserMenu user={user} onLogout={handleLogout} />
           </Group>
         </Group>
@@ -732,10 +774,28 @@ export default function App() {
         }
       />
       <Route
+        path="/orders/:id/print/kitchen"
+        element={
+          <ProtectedRoute>
+            <OrdersPrintKitchen />
+          </ProtectedRoute>
+        }
+      />
+      {/* The first declared view also answers the bare /print, so a
+          link written before this table had layouts still resolves. */}
+      <Route
         path="/orders/:id/print"
         element={
           <ProtectedRoute>
-            <OrdersDocumentPrint />
+            <OrdersPrintKitchen />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/orders/:id/print/receipt"
+        element={
+          <ProtectedRoute>
+            <OrdersPrintReceipt />
           </ProtectedRoute>
         }
       />

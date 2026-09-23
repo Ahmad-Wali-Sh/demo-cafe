@@ -43,7 +43,7 @@ const RELATED = [
     title: "Orders",
     columns: [
       { key: "receipt_no", labelKey: "orders.receipt_no", label: "Receipt No", kind: "sequence", numeric: false },
-      { key: "created_at", labelKey: "ui.created_at", label: "Created At", kind: "datetime", numeric: false },
+      { key: "status", labelKey: "orders.status", label: "Status", kind: "enum", numeric: false },
       { key: "service", labelKey: "orders.service", label: "Service", kind: "enum", numeric: false },
       { key: "dining_table_label", labelKey: "orders.dining_table", label: "Dining Table", kind: "string", numeric: false },
     ],

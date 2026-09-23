@@ -7,21 +7,78 @@
 //
 // Whichever calendar is showing, the value crossing this boundary is an
 // ISO Gregorian string. That is the whole contract.
+// This app ships both calendars, so which one a field draws is a
+// question with two answers: what this reader prefers, and what this
+// PARTICULAR field is being filled in from.
+//
+// The second one is why the toggle sits in the field rather than only in
+// the header. A clerk reading Solar Hijri all day still has a carton in
+// their hand with 06/2027 printed on it, and making them convert that in
+// their head - or change a setting and change it back - is how a wrong
+// expiry date gets typed. The toggle is per field and per visit: it
+// changes nothing for anybody else and is forgotten when the page is.
+import { useState } from 'react';
+import { ActionIcon, Group, Input, Tooltip } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
+import JalaliDateInput from './JalaliDateInput.jsx';
 import { parseStored, toISODate } from '../format.js';
+import { usePrefs } from '../prefs.js';
+import { useT } from '../i18n.jsx';
 
-export default function DateField({ value, onChange, ...props }) {
+export default function DateField({ value, onChange, label, required, ...props }) {
+  const t = useT();
+  const prefs = usePrefs();
+  // The reader's own setting is the starting point, and a change to it
+  // is followed by every field nobody has touched.
+  const [override, setOverride] = useState(null);
+  const calendar = override ?? prefs.calendar;
+  const jalali = calendar === 'jalali';
+
+  const toggle = (
+    <Tooltip
+      label={jalali
+        ? t('ui.show_gregorian', 'Show this date in Gregorian')
+        : t('ui.show_jalali', 'Show this date in Solar Hijri')}
+      withArrow
+    >
+      <ActionIcon
+        variant="subtle"
+        color="gray"
+        size="sm"
+        tabIndex={-1}
+        aria-label={t('ui.switch_calendar', 'Switch calendar')}
+        onClick={() => setOverride(jalali ? 'gregorian' : 'jalali')}
+      >
+        {jalali ? t('ui.jalali_short', 'ش') : t('ui.gregorian_short', 'م')}
+      </ActionIcon>
+    </Tooltip>
+  );
+
   return (
-    <DateInput
-      {...props}
-      valueFormat="YYYY-MM-DD"
-      // parseStored, not new Date(): 'YYYY-MM-DD' through the Date
-      // constructor is UTC midnight, which draws as the previous day
-      // anywhere west of Greenwich.
-      value={parseStored(value)}
-      // Normalized here so every caller gets the same thing back
-      // regardless of calendar: an ISO date string, or null.
-      onChange={(d) => onChange(d ? toISODate(d) : null)}
-    />
+    <Input.Wrapper label={label} required={required}>
+      <Group gap={4} wrap="nowrap" align="center">
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {jalali ? (
+            <JalaliDateInput
+              {...props}
+              value={value}
+              onChange={onChange}
+              digits="persian"
+            />
+          ) : (
+            <DateInput
+              {...props}
+              valueFormat="YYYY-MM-DD"
+              // parseStored, not new Date(): 'YYYY-MM-DD' through the
+              // Date constructor is UTC midnight, which draws as the
+              // previous day anywhere west of Greenwich.
+              value={parseStored(value)}
+              onChange={(d) => onChange(d ? toISODate(d) : null)}
+            />
+          )}
+        </div>
+        {toggle}
+      </Group>
+    </Input.Wrapper>
   );
 }

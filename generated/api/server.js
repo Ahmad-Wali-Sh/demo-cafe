@@ -27,6 +27,7 @@ const searchRoutes = require('./search.js');
 const userRoutes = require('./users.js');
 const { router: roleRoutes } = require('./roles.js');
 const { router: notificationRoutes } = require('./notifications.js');
+const printLayoutRoutes = require('./print-layouts.js');
 
 const categoriesRouter = require('./routes/categories.js');
 const customersRouter = require('./routes/customers.js');
@@ -152,6 +153,7 @@ api.use('/users', userRoutes);
 // roles: block seeds them - so administering them is a route like any
 // other, gated on full access because it is about every table at once.
 api.use('/roles', roleRoutes);
+api.use('/print-layouts', printLayoutRoutes);
 api.use('/notifications', notificationRoutes);
 
 api.use('/categories', categoriesRouter);

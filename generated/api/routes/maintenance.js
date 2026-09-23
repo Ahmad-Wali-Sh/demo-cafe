@@ -24,7 +24,7 @@ const { levelFor } = require('../permissions.js');
 
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "cost", "details", "priority", "stage", "subject", "reported_by_id", "supplier_id", "created_at", "updated_at", "(SELECT suppliers.name FROM suppliers WHERE suppliers.id = maintenance.supplier_id) AS supplier_label"];
+const SELECT_COLUMNS = ["id", "cost", "details", "priority", "stage", "subject", "reported_by_id", "supplier_id", "created_at", "updated_at", "(SELECT users.name FROM users WHERE users.id = maintenance.reported_by_id) AS reported_by_label", "(SELECT suppliers.name FROM suppliers WHERE suppliers.id = maintenance.supplier_id) AS supplier_label"];
 const WRITABLE_COLUMNS = ["cost", "details", "priority", "stage", "subject", "reported_by_id", "supplier_id"];
 
 // The schema's own defaults, compiled.
@@ -51,7 +51,7 @@ function applyDefaults(row) {
 // Every name a row in the list response can be keyed by: real columns,
 // computed aliases, and joined <relation>_label columns alike. This is
 // the only set ?sort= is allowed to name.
-const SORTABLE_KEYS = new Set(["id", "cost", "details", "priority", "stage", "subject", "reported_by_id", "supplier_id", "created_at", "updated_at", "supplier_label"]);
+const SORTABLE_KEYS = new Set(["id", "cost", "details", "priority", "stage", "subject", "reported_by_id", "supplier_id", "created_at", "updated_at", "reported_by_label", "supplier_label"]);
 const SEARCH_COLUMNS = ["subject", "details"];
 const DEFAULT_SORT = "created_at";
 const DEFAULT_DIR = "asc";
@@ -457,12 +457,16 @@ router.post('/:id/transition', async (req, res) => {
   }
 
   if (move.roles && !move.roles.includes(req.user.role)) {
-    return res.status(403).json({ error: `your role cannot move a maintenance to "${to}"` });
+    return res.status(403).json({ error: `your role cannot move this maintenance to "${to}"` });
   }
+  const values = {};
+  const setSql = ['stage = ?', ...Object.keys(values).map((k) => `${k} = ?`)].join(', ');
+  const setParams = [to, ...Object.values(values)];
 
-  // The guard runs against the record as it is NOW. Nothing has been
-  // written yet, so a rejection leaves the record exactly where it was.
-  if (move.guard && !move.guard(record)) {
+  // The guard runs against the record as it WILL be - with the asked
+  // values in it, so "a payment method is chosen" can be the rule. Nothing
+  // has been written yet, so a rejection leaves the record where it was.
+  if (move.guard && !move.guard({ ...record, ...values })) {
     return res.status(400).json({ error: move.error });
   }
 
@@ -470,7 +474,7 @@ router.post('/:id/transition', async (req, res) => {
     // One transaction for the move and the record of it: an audit entry
     // that outlives a rolled-back write is a lie about what happened.
     await db.tx(async () => {
-      await db.run(`UPDATE maintenance SET stage = ? WHERE id = ?`, [to, req.params.id]);
+      await db.run(`UPDATE maintenance SET ${setSql} WHERE id = ?`, [...setParams, req.params.id]);
       await recordAudit('maintenance', req.params.id, 'update', req.user, { stage: [from, to] });
     });
 

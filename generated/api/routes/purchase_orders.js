@@ -656,12 +656,16 @@ router.post('/:id/transition', async (req, res) => {
   }
 
   if (move.roles && !move.roles.includes(req.user.role)) {
-    return res.status(403).json({ error: `your role cannot move a purchase_orders to "${to}"` });
+    return res.status(403).json({ error: `your role cannot move this purchase order to "${to}"` });
   }
+  const values = {};
+  const setSql = ['status = ?', ...Object.keys(values).map((k) => `${k} = ?`)].join(', ');
+  const setParams = [to, ...Object.values(values)];
 
-  // The guard runs against the record as it is NOW. Nothing has been
-  // written yet, so a rejection leaves the record exactly where it was.
-  if (move.guard && !move.guard(record)) {
+  // The guard runs against the record as it WILL be - with the asked
+  // values in it, so "a payment method is chosen" can be the rule. Nothing
+  // has been written yet, so a rejection leaves the record where it was.
+  if (move.guard && !move.guard({ ...record, ...values })) {
     return res.status(400).json({ error: move.error });
   }
 
@@ -669,7 +673,7 @@ router.post('/:id/transition', async (req, res) => {
     // One transaction for the move and the record of it: an audit entry
     // that outlives a rolled-back write is a lie about what happened.
     await db.tx(async () => {
-      await db.run(`UPDATE purchase_orders SET status = ? WHERE id = ?`, [to, req.params.id]);
+      await db.run(`UPDATE purchase_orders SET ${setSql} WHERE id = ?`, [...setParams, req.params.id]);
       await recordAudit('purchase_orders', req.params.id, 'update', req.user, { status: [from, to] });
     });
 

@@ -24,7 +24,7 @@ const { levelFor } = require('../permissions.js');
 
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "ends_at", "note", "starts_at", "station", "staff_id", "created_at", "updated_at"];
+const SELECT_COLUMNS = ["id", "ends_at", "note", "starts_at", "station", "staff_id", "created_at", "updated_at", "(SELECT users.name FROM users WHERE users.id = shifts.staff_id) AS staff_label"];
 const WRITABLE_COLUMNS = ["ends_at", "note", "starts_at", "station", "staff_id"];
 
 // The schema's own defaults, compiled.
@@ -49,7 +49,7 @@ function applyDefaults(row) {
 // Every name a row in the list response can be keyed by: real columns,
 // computed aliases, and joined <relation>_label columns alike. This is
 // the only set ?sort= is allowed to name.
-const SORTABLE_KEYS = new Set(["id", "ends_at", "note", "starts_at", "station", "staff_id", "created_at", "updated_at"]);
+const SORTABLE_KEYS = new Set(["id", "ends_at", "note", "starts_at", "station", "staff_id", "created_at", "updated_at", "staff_label"]);
 const SEARCH_COLUMNS = [];
 const DEFAULT_SORT = "starts_at";
 const DEFAULT_DIR = "asc";

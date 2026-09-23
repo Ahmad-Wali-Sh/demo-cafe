@@ -52,6 +52,14 @@
       "without_rowid": true
     },
     {
+      "name": "print_layouts",
+      "lines": [
+        "view_key TEXT PRIMARY KEY",
+        "config TEXT NOT NULL",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ]
+    },
+    {
       "name": "audit_log",
       "lines": [
         "id INTEGER PRIMARY KEY AUTOINCREMENT",
@@ -138,6 +146,7 @@
         "phone TEXT DEFAULT '+93 700 000 000'",
         "currency TEXT DEFAULT 'AFN'",
         "low_stock_threshold INTEGER CHECK(low_stock_threshold \u003e= 0) DEFAULT 5",
+        "receipt_footer TEXT DEFAULT 'Thank you - see you again soon.'",
         "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
         "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
       ],
@@ -232,10 +241,10 @@
         "id INTEGER PRIMARY KEY AUTOINCREMENT",
         "discount_percent REAL CHECK(discount_percent BETWEEN 0 AND 100) DEFAULT 0",
         "note TEXT",
-        "payment_method TEXT CHECK(payment_method IN ('cash', 'card', 'mobile')) NOT NULL DEFAULT 'cash'",
+        "payment_method TEXT CHECK(payment_method IN ('cash', 'card', 'mobile'))",
         "receipt_no TEXT NOT NULL UNIQUE",
         "service TEXT CHECK(service IN ('dine_in', 'takeaway')) NOT NULL DEFAULT 'dine_in'",
-        "status TEXT CHECK(status IN ('paid', 'refunded', 'void')) NOT NULL DEFAULT 'paid'",
+        "status TEXT CHECK(status IN ('open', 'paid', 'refunded', 'void')) NOT NULL DEFAULT 'open'",
         "customer_id INTEGER REFERENCES customers(id) ON DELETE RESTRICT",
         "dining_table_id INTEGER REFERENCES dining_tables(id) ON DELETE RESTRICT",
         "served_by_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",

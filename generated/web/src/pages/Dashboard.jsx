@@ -9,7 +9,7 @@
 // below it, which is the one thing a dashboard must never do.
 import { useQuery } from '@tanstack/react-query';
 import { Box, Group, Paper, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core';
-import { IconCash, IconDashboard, IconReceipt, IconShoppingCart, IconTrendingDown, IconTrendingUp, IconTruck } from '@tabler/icons-react';
+import { IconCash, IconClipboardList, IconDashboard, IconReceipt, IconShoppingCart, IconTrendingDown, IconTrendingUp, IconTruck } from '@tabler/icons-react';
 import { apiGet } from '../api/client.js';
 import { formatDecimal, formatInteger } from '../format.js';
 import { accentVars, styleTokens } from '../theme.js';
@@ -50,6 +50,17 @@ const CARDS = [
     color: "blue",
     roles: [],
     Icon: IconShoppingCart,
+  },
+  {
+    labelKey: "card.Orders (all states)",
+    label: "Orders (all states)",
+    report: "orders_by_status",
+    metric: "orders",
+    kind: "int",
+    agg: "sum",
+    color: "grape",
+    roles: [],
+    Icon: IconClipboardList,
   },
   {
     labelKey: "card.Total Expenses",

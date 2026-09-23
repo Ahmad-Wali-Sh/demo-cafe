@@ -13,6 +13,8 @@ import {
   Menu,
   Pagination,
   Paper,
+  ScrollArea,
+  SegmentedControl,
   Select,
   Skeleton,
   Stack,
@@ -32,6 +34,7 @@ import { formatInteger, formatValue } from '../../format.js';
 import { styleTokens } from '../../theme.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
+import { useMediaQuery } from '@mantine/hooks';
 import { useT } from '../../i18n.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 
@@ -50,14 +53,15 @@ const COLUMNS = [
     isLink: true,
   },
   {
-    key: "created_at",
+    key: "status",
     // labelKey is what a translation overrides; label is the English
     // text the schema produced, used when there is no translation.
-    labelKey: "ui.created_at",
-    label: "Created At",
-    kind: "datetime",
+    labelKey: "orders.status",
+    label: "Status",
+    kind: "enum",
     numeric: false,
     isLink: false,
+    enumValues: ["open", "paid", "refunded", "void"],
   },
   {
     key: "service",
@@ -81,15 +85,34 @@ const COLUMNS = [
     isLink: false,
   },
   {
-    key: "status",
+    key: "total",
     // labelKey is what a translation overrides; label is the English
     // text the schema produced, used when there is no translation.
-    labelKey: "orders.status",
-    label: "Status",
-    kind: "enum",
+    labelKey: "orders.total",
+    label: "Total",
+    kind: "decimal",
+    numeric: true,
+    isLink: false,
+  },
+  {
+    key: "served_by_label",
+    // labelKey is what a translation overrides; label is the English
+    // text the schema produced, used when there is no translation.
+    labelKey: "orders.served_by",
+    label: "Served By",
+    kind: "string",
     numeric: false,
     isLink: false,
-    enumValues: ["paid", "refunded", "void"],
+  },
+  {
+    key: "created_at",
+    // labelKey is what a translation overrides; label is the English
+    // text the schema produced, used when there is no translation.
+    labelKey: "ui.created_at",
+    label: "Created At",
+    kind: "datetime",
+    numeric: false,
+    isLink: false,
   },
   {
     key: "payment_method",
@@ -113,16 +136,6 @@ const COLUMNS = [
     isLink: false,
   },
   {
-    key: "total",
-    // labelKey is what a translation overrides; label is the English
-    // text the schema produced, used when there is no translation.
-    labelKey: "orders.total",
-    label: "Total",
-    kind: "decimal",
-    numeric: true,
-    isLink: false,
-  },
-  {
     key: "item_count",
     // labelKey is what a translation overrides; label is the English
     // text the schema produced, used when there is no translation.
@@ -132,34 +145,24 @@ const COLUMNS = [
     numeric: true,
     isLink: false,
   },
-  {
-    key: "served_by_label",
-    // labelKey is what a translation overrides; label is the English
-    // text the schema produced, used when there is no translation.
-    labelKey: "orders.served_by",
-    label: "Served By",
-    kind: "string",
-    numeric: false,
-    isLink: false,
-  },
 ];
 
 // Compiled from this table's ui.filters. The FilterBar renders these; the
 // API independently rejects any filter key not declared here.
 const FILTERS = [
   {
+    field: "status",
+    labelKey: "orders.status",
+    label: "Status",
+    type: "select",
+    options: [{ value: "open", labelKey: "orders.status.open", label: "open" }, { value: "paid", labelKey: "orders.status.paid", label: "paid" }, { value: "refunded", labelKey: "orders.status.refunded", label: "refunded" }, { value: "void", labelKey: "orders.status.void", label: "void" }],
+  },
+  {
     field: "service",
     labelKey: "orders.service",
     label: "Service",
     type: "select",
     options: [{ value: "dine_in", labelKey: "orders.service.dine_in", label: "dine_in" }, { value: "takeaway", labelKey: "orders.service.takeaway", label: "takeaway" }],
-  },
-  {
-    field: "status",
-    labelKey: "orders.status",
-    label: "Status",
-    type: "select",
-    options: [{ value: "paid", labelKey: "orders.status.paid", label: "paid" }, { value: "refunded", labelKey: "orders.status.refunded", label: "refunded" }, { value: "void", labelKey: "orders.status.void", label: "void" }],
   },
   {
     field: "payment_method",
@@ -192,6 +195,30 @@ const BADGE_COLORS = ['blue', 'teal', 'orange', 'grape', 'cyan', 'pink', 'lime',
 function badgeColor(column, value) {
   const i = column.enumValues?.indexOf(value) ?? -1;
   return i < 0 ? 'gray' : BADGE_COLORS[i % BADGE_COLORS.length];
+}
+
+// "dine_in" reads as "Dine in" when the schema gave the value no label.
+function humanizeValue(value) {
+  const s = String(value ?? '').replace(/[_-]+/g, ' ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// ui.views: tabs above the list, each the filter state it writes - the
+// same state the Filters panel keeps in the URL.
+const VIEWS = [
+  { key: 'v0', labelKey: "view.orders.Open orders", label: "Open orders", state: { "status": "open" }, isDefault: true },
+  { key: 'v1', labelKey: "view.orders.Paid", label: "Paid", state: { "status": "paid" }, isDefault: false },
+];
+
+// Which view the filters currently are, if any: every field the view sets
+// has its value, and nothing else is filtered.
+function activeView(state) {
+  const keys = Object.keys(state ?? {});
+  if (keys.length === 0) return 'all';
+  const view = VIEWS.find(
+    (v) => Object.keys(v.state).length === keys.length && keys.every((k) => JSON.stringify(v.state[k]) === JSON.stringify(state[k]))
+  );
+  return view ? view.key : null;
 }
 
 // `embedded` is set when this list is a tab of a hub page. It suppresses
@@ -271,6 +298,20 @@ export default function OrdersList({ embedded = false, onOpen, onNew } = {}) {
   const filterState = readFilters(searchParams);
   const activeFilters = activeFilterCount(filterState);
   const [filtersOpen, setFiltersOpen] = useState(activeFilters > 0);
+  const currentView = activeView(filterState);
+  // A list with a default view opens on it - once, when nothing in the
+  // URL says otherwise, so a link to a filtered list still means what it
+  // says and "All" stays All.
+  useEffect(() => {
+    const preset = VIEWS.find((v) => v.isDefault);
+    if (preset && activeFilters === 0 && !searchParams.get('q')) {
+      update((params) => writeFilters(params, preset.state));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Phones get the stacked table - a card per row - and no minimum width
+  // to scroll sideways across.
+  const phone = useMediaQuery('(max-width: 48em)');
 
   // Anything that narrows or reorders the results returns to page 1:
   // staying on page 7 of a list that just became two pages long shows an
@@ -496,6 +537,19 @@ export default function OrdersList({ embedded = false, onOpen, onNew } = {}) {
         }
       />
 
+      <ScrollArea type="never">
+        <SegmentedControl
+          value={currentView ?? ''}
+          onChange={(key) =>
+            update((params) => writeFilters(params, key === 'all' ? {} : VIEWS.find((v) => v.key === key)?.state ?? {}))
+          }
+          data={[
+            { value: 'all', label: t('ui.all', 'All') },
+            ...VIEWS.map((v) => ({ value: v.key, label: t(v.labelKey, v.label) })),
+          ]}
+        />
+      </ScrollArea>
+
       <FilterBar
         filters={FILTERS}
         opened={filtersOpen}
@@ -505,8 +559,8 @@ export default function OrdersList({ embedded = false, onOpen, onNew } = {}) {
       />
 
       <Paper {...styleTokens.surface} p={0} style={{ overflow: 'hidden' }}>
-        <Table.ScrollContainer minWidth={640} className="thin-scroll">
-          <Table {...styleTokens.table} className="data-table" data-head={styleTokens.table.head} stickyHeader>
+        <Table.ScrollContainer minWidth={phone ? 0 : 640} className="thin-scroll">
+          <Table {...styleTokens.table} className="data-table stack-table" data-head={styleTokens.table.head} stickyHeader>
             <Table.Thead>
               <Table.Tr>
                 {selecting && (
@@ -589,8 +643,14 @@ export default function OrdersList({ embedded = false, onOpen, onNew } = {}) {
                         />
                       </Table.Td>
                     )}
-                    {COLUMNS.map((col) => (
-                      <Table.Td key={col.key} className={col.numeric ? 'numeric-cell' : undefined}>
+                    {COLUMNS.map((col, i) => (
+                      <Table.Td
+                        key={col.key}
+                        className={col.numeric ? 'numeric-cell' : undefined}
+                        data-col
+                        data-title={i === 0 || undefined}
+                        data-label={t(col.labelKey, col.label)}
+                      >
                         <Cell row={row} col={col} onOpen={onOpen} />
                       </Table.Td>
                     ))}
@@ -671,7 +731,7 @@ function Cell({ row, col, onOpen }) {
   if (col.kind === 'enum' && value) {
     return (
       <Badge variant="light" color={badgeColor(col, value)} size="sm">
-        {value}
+        {t(`${col.labelKey}.${value}`, humanizeValue(value))}
       </Badge>
     );
   }

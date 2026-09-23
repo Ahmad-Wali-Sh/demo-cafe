@@ -67,6 +67,7 @@ const TARGETS = [
     columns: ["receipt_no", "note"],
     softDelete: true,
     companyScoped: false,
+    ownerColumn: "served_by_id",
 
   },
   {

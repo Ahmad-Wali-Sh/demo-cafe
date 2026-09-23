@@ -1267,3 +1267,154 @@ tr[data-inactive] {
   inset-block-start: 8px;
   inset-inline-end: 8px;
 }
+
+/* ---------------------------------------------------------------------
+   Phones
+   ---------------------------------------------------------------------
+   The page itself never scrolls sideways. Something wide - a grid, a
+   board - scrolls inside its own box; a page that slides left and right
+   under a thumb is a page nobody can read. */
+
+.page-container {
+  min-inline-size: 0;
+  overflow-x: clip;
+}
+
+/* A finished record's inputs, disabled as one by the native fieldset,
+   which adds nothing to the layout. */
+.plain-fieldset {
+  display: contents;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+/* Keyboard hints are for keyboards. */
+@media (pointer: coarse) {
+  .pos-hints {
+    display: none !important;
+  }
+}
+
+@media (max-width: 48em) {
+  /* The page's actions take their own row under the title and wrap. */
+  .page-header > .no-print {
+    inline-size: 100%;
+  }
+
+  /* Stacked tables: each row becomes a card, each cell carries its
+     column's name above its value (data-label), and the first cell is the
+     card's title. The head row is gone - on a phone it was a row of
+     labels scrolled away from the values they named. */
+  .stack-table thead {
+    display: none;
+  }
+  .stack-table,
+  .stack-table tbody {
+    display: block;
+    inline-size: 100%;
+  }
+  .stack-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 14px;
+    padding: 12px 14px;
+    border-block-end: 1px solid var(--mantine-color-default-border);
+  }
+  .stack-table tbody td {
+    display: block;
+    min-inline-size: 0;
+    padding: 0 !important;
+    border: 0 !important;
+    text-align: start !important;
+    overflow-wrap: anywhere;
+  }
+  .stack-table tbody td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-block-end: 2px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--mantine-color-dimmed);
+  }
+  .stack-table tbody td[data-wide],
+  .stack-table tbody td[data-title] {
+    grid-column: 1 / -1;
+  }
+  /* What a line IS - the item - comes first, whatever column the grid
+     put it in. */
+  .line-grid.stack-table tbody td[data-wide] {
+    order: -1;
+  }
+  .stack-table tbody td[data-title] {
+    font-size: var(--mantine-font-size-md);
+    font-weight: 600;
+  }
+  .stack-table tbody td[data-title]::before {
+    display: none;
+  }
+  .stack-table tbody td[data-actions] {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+  /* A list row shows its first six columns; the record has the rest. */
+  .data-table.stack-table tbody td[data-col]:nth-of-type(n + 8) {
+    display: none;
+  }
+  /* A line grid's rows are separate cards: each is something to fill. */
+  .line-grid.stack-table tbody tr {
+    margin-block-end: var(--mantine-spacing-sm);
+    border: 1px solid var(--mantine-color-default-border);
+    border-radius: var(--mantine-radius-default);
+  }
+
+  /* The register on a phone: smaller tiles so more fit, and the cart
+     reached from a bar pinned to the bottom. */
+  .pos-grid {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  }
+  .pos-tile {
+    min-block-size: 84px;
+  }
+  .pos-tile-thumb {
+    block-size: 44px;
+  }
+}
+
+.pos-cartbar {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 3;
+  padding: var(--mantine-spacing-sm);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-default);
+  background-color: var(--mantine-color-body);
+  box-shadow: var(--app-lift-2);
+}
+
+/* The brand shortens rather than pushing the header's controls off a
+   phone, or on top of each other. */
+.app-brand-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-inline-size: 40vw;
+}
+@media (max-width: 30em) {
+  .app-brand-name {
+    max-inline-size: 28vw;
+    font-size: var(--mantine-font-size-md);
+  }
+}
+
+/* A form's Save bar floats at the bottom of a wide screen. On a phone it
+   would wrap to three rows and cover a third of the form, so it sits at
+   the end of the page instead. */
+@media (max-width: 48em) {
+  .action-bar {
+    position: static !important;
+  }
+}

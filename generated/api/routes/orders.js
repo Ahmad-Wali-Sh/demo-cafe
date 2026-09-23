@@ -39,7 +39,7 @@ function need(row, table, relation) {
 
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "discount_percent", "note", "payment_method", "receipt_no", "service", "status", "customer_id", "dining_table_id", "served_by_id", "created_at", "updated_at", "(SELECT COUNT(*) FROM order_items WHERE order_items.order_id = orders.id) AS item_count", "(SELECT SUM((order_items.quantity * order_items.price)) FROM order_items WHERE order_items.order_id = orders.id) AS subtotal", "((SELECT SUM((order_items.quantity * order_items.price)) FROM order_items WHERE order_items.order_id = orders.id) * (1 - (CAST(orders.discount_percent AS DOUBLE PRECISION) / 100))) AS total", "(SELECT customers.name FROM customers WHERE customers.id = orders.customer_id) AS customer_label", "(SELECT dining_tables.name FROM dining_tables WHERE dining_tables.id = orders.dining_table_id) AS dining_table_label"];
+const SELECT_COLUMNS = ["id", "discount_percent", "note", "payment_method", "receipt_no", "service", "status", "customer_id", "dining_table_id", "served_by_id", "created_at", "updated_at", "(SELECT COUNT(*) FROM order_items WHERE order_items.order_id = orders.id) AS item_count", "(SELECT SUM((order_items.quantity * order_items.price)) FROM order_items WHERE order_items.order_id = orders.id) AS subtotal", "((SELECT SUM((order_items.quantity * order_items.price)) FROM order_items WHERE order_items.order_id = orders.id) * (1 - (CAST(orders.discount_percent AS DOUBLE PRECISION) / 100))) AS total", "(SELECT customers.name FROM customers WHERE customers.id = orders.customer_id) AS customer_label", "(SELECT dining_tables.name FROM dining_tables WHERE dining_tables.id = orders.dining_table_id) AS dining_table_label", "(SELECT users.name FROM users WHERE users.id = orders.served_by_id) AS served_by_label"];
 const WRITABLE_COLUMNS = ["discount_percent", "note", "payment_method", "service", "status", "customer_id", "dining_table_id", "served_by_id"];
 
 // The schema's own defaults, compiled.
@@ -53,9 +53,8 @@ const WRITABLE_COLUMNS = ["discount_percent", "note", "payment_method", "service
 // actions see is the row that is about to be written.
 const COLUMN_DEFAULTS = {
   discount_percent: 0,
-  payment_method: "cash",
   service: "dine_in",
-  status: "paid",
+  status: "open",
 };
 
 function applyDefaults(row) {
@@ -73,7 +72,7 @@ const SEQUENCE_COLUMNS = ["receipt_no"];
 // Every name a row in the list response can be keyed by: real columns,
 // computed aliases, and joined <relation>_label columns alike. This is
 // the only set ?sort= is allowed to name.
-const SORTABLE_KEYS = new Set(["id", "discount_percent", "note", "payment_method", "receipt_no", "service", "status", "customer_id", "dining_table_id", "served_by_id", "created_at", "updated_at", "item_count", "subtotal", "total", "customer_label", "dining_table_label"]);
+const SORTABLE_KEYS = new Set(["id", "discount_percent", "note", "payment_method", "receipt_no", "service", "status", "customer_id", "dining_table_id", "served_by_id", "created_at", "updated_at", "item_count", "subtotal", "total", "customer_label", "dining_table_label", "served_by_label"]);
 const SEARCH_COLUMNS = ["receipt_no", "note"];
 const DEFAULT_SORT = "created_at";
 const DEFAULT_DIR = "asc";
@@ -82,7 +81,7 @@ const DEFAULT_DIR = "asc";
 // rather than a no-op, so a typo'd filter never silently returns
 // unfiltered data. A table that declares no filters accepts no ?f[...]
 // at all - the empty set is a rule, not an absence of one.
-const FILTER_FIELDS = new Set(["service", "status", "payment_method", "dining_table", "created_at"]);
+const FILTER_FIELDS = new Set(["status", "service", "payment_method", "dining_table", "created_at"]);
 const SELECT_SQL = `SELECT ${SELECT_COLUMNS.join(', ')} FROM orders`;
 
 
@@ -180,23 +179,9 @@ async function insertLine(parentId, line, postUser) {
   // line that caused it, addresses no row at all without this.
   newRow.id = info.lastInsertRowid;
       await db.run("UPDATE products SET stock = (stock - CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.quantity, newRow.product_id]);
-      await postEntry({
-        memo: ["Sold ", newRow.quantity, " x ", need(product, "order_items", "product").name].join(''),
-        sourceTable: "order_items",
-        sourceId: info.lastInsertRowid,
-        user: postUser,
-        // One side per line, exactly as the schema wrote it. The
-        // amounts are compiled expressions, not an evaluator reading
-        // strings - and post() refuses the whole entry if they do not
-        // balance, which rolls back the write that triggered it.
-        lines: [
-          { account: "1000", debit: (newRow.quantity * newRow.price) },
-          { account: "4000", credit: (newRow.quantity * newRow.price) },
-        ],
-      });
       if (((need(product, "order_items", "product").stock - newRow.quantity) < 10)) await raiseNotification({
         title: ["Low stock: ", need(product, "order_items", "product").name].join(''),
-        body: ["Down to ", (need(product, "order_items", "product").stock - newRow.quantity), " after this sale."].join(''),
+        body: ["Down to ", (need(product, "order_items", "product").stock - newRow.quantity), " after this order."].join(''),
         level: "warning",
         link: "products",
         linkId: newRow.product_id,
@@ -223,23 +208,8 @@ async function updateLine(oldRow, line, postUser) {
 }
 
 async function deleteLine(oldRow, postUser) {
-  const product = oldRow?.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [oldRow.product_id]);
   await db.run(`DELETE FROM order_items WHERE id = ?`, [oldRow.id]);
       await db.run("UPDATE products SET stock = (stock + CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.quantity, oldRow.product_id]);
-      await postEntry({
-        memo: ["Reversed ", oldRow.quantity, " x ", need(product, "order_items", "product").name].join(''),
-        sourceTable: "order_items",
-        sourceId: oldRow.id,
-        user: postUser,
-        // One side per line, exactly as the schema wrote it. The
-        // amounts are compiled expressions, not an evaluator reading
-        // strings - and post() refuses the whole entry if they do not
-        // balance, which rolls back the write that triggered it.
-        lines: [
-          { account: "4000", debit: (oldRow.quantity * oldRow.price) },
-          { account: "1000", credit: (oldRow.quantity * oldRow.price) },
-        ],
-      });
 }
 
 // syncLines reconciles a document's lines with the array the client sent.
@@ -303,6 +273,10 @@ function buildListQuery(req, level) {
   // concerned, so no filter, sort, or page offset can ever surface it -
   // and no export, print or report can either.
   const innerWhere = [];
+  if (level === 'own') {
+    innerWhere.push(`served_by_id = ?`);
+    innerParams.push(req.user.id);
+  }
   // ?archived=1 asks for the archive, and ONLY for the archive. A view
   // mixing live and deleted rows would need every screen reading it to
   // explain which is which, and would quietly put deleted records into
@@ -322,13 +296,13 @@ function buildListQuery(req, level) {
     }
 
     const f = filterKeys(req.query, FILTER_FIELDS);
-    if (present(f['service'])) {
-      where.push('service = ?');
-      whereParams.push(stringValue(f['service'], 'service'));
-    }
     if (present(f['status'])) {
       where.push('status = ?');
       whereParams.push(stringValue(f['status'], 'status'));
+    }
+    if (present(f['service'])) {
+      where.push('service = ?');
+      whereParams.push(stringValue(f['service'], 'service'));
     }
     if (present(f['payment_method'])) {
       where.push('payment_method = ?');
@@ -393,15 +367,15 @@ router.get('/', async (req, res) => {
 // in the same order as the screen.
 const EXPORT_COLUMNS = [
   { key: "receipt_no", label: "Receipt No", kind: "sequence" },
-  { key: "created_at", label: "Created At", kind: "datetime" },
+  { key: "status", label: "Status", kind: "enum" },
   { key: "service", label: "Service", kind: "enum" },
   { key: "dining_table_label", label: "Dining Table", kind: "string" },
-  { key: "status", label: "Status", kind: "enum" },
+  { key: "total", label: "Total", kind: "decimal" },
+  { key: "served_by_label", label: "Served By", kind: "string" },
+  { key: "created_at", label: "Created At", kind: "datetime" },
   { key: "payment_method", label: "Payment Method", kind: "enum" },
   { key: "customer_label", label: "Customer", kind: "string" },
-  { key: "total", label: "Total", kind: "decimal" },
   { key: "item_count", label: "Item Count", kind: "int" },
-  { key: "served_by_label", label: "Served By", kind: "string" },
 ];
 
 function chooseExportColumns(requested) {
@@ -456,6 +430,10 @@ router.get('/:id', async (req, res) => {
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   const params = [req.params.id];
   let sql = `${SELECT_SQL} WHERE id = ?`;
+  if (level === 'own') {
+    sql += ` AND served_by_id = ?`;
+    params.push(req.user.id);
+  }
   // An archived record is still fetchable by id - the Archive view links
   // straight to it, and refusing to show what you are about to restore
   // would be perverse. It is only lists that hide it.
@@ -467,6 +445,16 @@ router.get('/:id', async (req, res) => {
   res.json(row);
 });
 
+// The states in which a orders record is finished: moved on by a
+// transition, never edited or deleted.
+const LOCKED = ["paid", "refunded", "void"];
+
+// lockedState returns the record's state when it is a locked one.
+async function lockedState(id) {
+  const row = await db.get('SELECT status AS state FROM orders WHERE id = ?', [id]);
+  return row && LOCKED.includes(row.state) ? row.state : null;
+}
+
 router.post('/', async (req, res) => {
   if (permissionLevel('create', req.user.role) !== 'true') {
     return res.status(403).json({ error: 'forbidden' });
@@ -476,6 +464,10 @@ router.post('/', async (req, res) => {
   // postSteps template: a line inserted through insertLine is module
   // scope and has no req.
   const postUser = req.user;
+  // A record's owner is always the user who created it, never a value
+  // the client gets to submit - otherwise "own" permissions would mean
+  // nothing.
+  body['served_by_id'] = req.user.id;
   let lines;
   try {
     lines = readLines(body) ?? [];
@@ -549,6 +541,7 @@ router.post('/', async (req, res) => {
       for (const line of lines) {
         await insertLine(info.lastInsertRowid, line, req.user);
       }
+      if ((newRow.service === "dine_in")) await db.run("UPDATE dining_tables SET status = 'occupied' WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.dining_table_id]);
       // Inside the transaction, so a rollback below takes the log entry
       // with it. An audit trail that outlives the write it describes is
       // worse than none.
@@ -573,10 +566,17 @@ router.put('/:id', async (req, res) => {
   const level = permissionLevel('update', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   const body = { ...req.body };
+  {
+    const state = await lockedState(req.params.id);
+    if (state) return res.status(409).json({ error: `this order is ${state.replace(/_/g, ' ')}; it can no longer be changed` });
+  }
   // Named so the document helpers and the handlers can share one
   // postSteps template: a line inserted through insertLine is module
   // scope and has no req.
   const postUser = req.user;
+  // Ownership is assigned once at creation and never reassigned through
+  // the generic update route.
+  delete body['served_by_id'];
   // The state moves through POST /:id/transition and nowhere else. A PUT
   // carrying it would skip every guard and role the machine declares -
   // the form disables the field, and this is the half a client cannot
@@ -608,9 +608,14 @@ router.put('/:id', async (req, res) => {
     // "own" restriction), so a document this role cannot see 404s here
     // rather than having its lines rewritten.
     const fetchParams = [req.params.id];
-    let fetchSql = `SELECT * FROM orders WHERE id = ?`;
+    let fetchSql = `${SELECT_SQL} WHERE id = ?`;
+    if (level === 'own') {
+      fetchSql += ` AND served_by_id = ?`;
+      fetchParams.push(req.user.id);
+    }
     const oldRow = await db.get(fetchSql, fetchParams);
     if (!oldRow) return res.status(404).json({ error: 'orders not found' });
+    let newRow = { ...oldRow, ...body };
     // Header and lines move together or not at all.
     const txn = async () => {
     return db.tx(async () => {
@@ -623,6 +628,70 @@ router.put('/:id', async (req, res) => {
       if (lines !== null) {
         await syncLines(oldRow.id, lines, req.user);
       }
+      // The steps below read a computed field off `new`, so the row is
+      // re-read with its full SELECT now that the header and the lines
+      // are both written. Inside the transaction, so what they see is
+      // what will be committed - and so a guard further down that
+      // rejects unwinds this read along with everything else.
+      newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [oldRow.id]);
+      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.service === "dine_in"))) await db.run("UPDATE dining_tables SET status = 'free' WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.dining_table_id]);
+      if ((((newRow.status === "void") && (oldRow.status !== "void")) && (newRow.service === "dine_in"))) await db.run("UPDATE dining_tables SET status = 'free' WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.dining_table_id]);
+      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.payment_method === "cash"))) await postEntry({
+        memo: ["Sale ", newRow.receipt_no].join(''),
+        sourceTable: "orders",
+        sourceId: newRow.id,
+        user: postUser,
+        // One side per line, exactly as the schema wrote it. The
+        // amounts are compiled expressions, not an evaluator reading
+        // strings - and post() refuses the whole entry if they do not
+        // balance, which rolls back the write that triggered it.
+        lines: [
+          { account: "1000", debit: newRow.total },
+          { account: "4000", credit: newRow.total },
+        ],
+      });
+      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.payment_method !== "cash"))) await postEntry({
+        memo: ["Sale ", newRow.receipt_no].join(''),
+        sourceTable: "orders",
+        sourceId: newRow.id,
+        user: postUser,
+        // One side per line, exactly as the schema wrote it. The
+        // amounts are compiled expressions, not an evaluator reading
+        // strings - and post() refuses the whole entry if they do not
+        // balance, which rolls back the write that triggered it.
+        lines: [
+          { account: "1100", debit: newRow.total },
+          { account: "4000", credit: newRow.total },
+        ],
+      });
+      if ((((newRow.status === "refunded") && (oldRow.status === "paid")) && (oldRow.payment_method === "cash"))) await postEntry({
+        memo: ["Refund ", newRow.receipt_no].join(''),
+        sourceTable: "orders",
+        sourceId: newRow.id,
+        user: postUser,
+        // One side per line, exactly as the schema wrote it. The
+        // amounts are compiled expressions, not an evaluator reading
+        // strings - and post() refuses the whole entry if they do not
+        // balance, which rolls back the write that triggered it.
+        lines: [
+          { account: "4000", debit: oldRow.total },
+          { account: "1000", credit: oldRow.total },
+        ],
+      });
+      if ((((newRow.status === "refunded") && (oldRow.status === "paid")) && (oldRow.payment_method !== "cash"))) await postEntry({
+        memo: ["Refund ", newRow.receipt_no].join(''),
+        sourceTable: "orders",
+        sourceId: newRow.id,
+        user: postUser,
+        // One side per line, exactly as the schema wrote it. The
+        // amounts are compiled expressions, not an evaluator reading
+        // strings - and post() refuses the whole entry if they do not
+        // balance, which rolls back the write that triggered it.
+        lines: [
+          { account: "4000", debit: oldRow.total },
+          { account: "1100", credit: oldRow.total },
+        ],
+      });
       // The header's diff only. A line-by-line record of the lines is a
       // different feature with a different shape, and putting a whole
       // line array into one entry makes the entry unreadable.
@@ -645,12 +714,20 @@ router.put('/:id', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   const level = permissionLevel('delete', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
+  {
+    const state = await lockedState(req.params.id);
+    if (state) return res.status(409).json({ error: `this order is ${state.replace(/_/g, ' ')}; it can no longer be deleted` });
+  }
   const postUser = req.user;
   try {
     // Auditing a delete needs the row before it goes, so it is fetched
     // even though nothing else on this path requires it.
     const fetchParams = [req.params.id];
     let fetchSql = `SELECT * FROM orders WHERE id = ?`;
+    if (level === 'own') {
+      fetchSql += ` AND served_by_id = ?`;
+      fetchParams.push(req.user.id);
+    }
     const oldRow = await db.get(fetchSql, fetchParams);
     if (!oldRow) return res.status(404).json({ error: 'orders not found' });
 
@@ -677,20 +754,64 @@ router.delete('/:id', async (req, res) => {
 // buttons to draw, so what is offered and what is allowed cannot drift.
 const TRANSITIONS = [
   {
+    from: "open",
+    to: "paid",
+    label: "Take payment",
+    ask: [{ key: "payment_method", label: "Payment Method", kind: "enum", values: ["cash", "card", "mobile"] }],
+    roles: ["admin", "manager", "cashier"],
+    guard: (record) => ((record.item_count > 0)),
+    error: "An order with nothing on it cannot be paid",
+  },
+  {
+    from: "open",
+    to: "void",
+    label: "Cancel order",
+    roles: ["admin", "manager"],
+  },
+  {
     from: "paid",
     to: "refunded",
     label: "Refund",
     roles: ["admin", "manager"],
   },
-  {
-    from: "paid",
-    to: "void",
-    label: "Void",
-    roles: ["admin"],
-    guard: (record) => ((record.item_count === 0)),
-    error: "Only an empty ticket can be voided - refund it instead",
-  },
 ];
+
+// askedValues reads the values a move asks for from the request, checked
+// against each column's type - the same rules the column's own CHECK
+// constraints hold, said first and in a sentence. Every asked value is
+// required: that is what asking means.
+function askedValues(move, body) {
+  const out = {};
+  for (const f of move.ask ?? []) {
+    const raw = body?.[f.key];
+    let value;
+    switch (f.kind) {
+      case 'enum':
+        value = f.values.includes(raw) ? raw : undefined;
+        break;
+      case 'int':
+        value = Number.isInteger(Number(raw)) && raw !== '' && raw !== null ? Number(raw) : undefined;
+        break;
+      case 'decimal':
+        value = raw !== '' && raw !== null && Number.isFinite(Number(raw)) ? Number(raw) : undefined;
+        break;
+      case 'boolean':
+        value = raw === true || raw === 1 || raw === 'true' ? 1 : raw === false || raw === 0 || raw === 'false' ? 0 : undefined;
+        break;
+      case 'date':
+        value = typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : undefined;
+        break;
+      case 'datetime':
+        value = typeof raw === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(raw) ? raw : undefined;
+        break;
+      default:
+        value = typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : undefined;
+    }
+    if (value === undefined) return { error: `${f.label} is needed to ${move.label.toLowerCase()}` };
+    out[f.key] = value;
+  }
+  return { values: out };
+}
 
 // POST /orders/:id/transition   { "to": "<state>" }
 //
@@ -720,6 +841,10 @@ router.post('/:id/transition', async (req, res) => {
   // zero" is the kind of rule worth having, and total is not a column.
   const params = [req.params.id];
   let sql = `${SELECT_SQL} WHERE id = ?`;
+  if (level === 'own') {
+    sql += ` AND served_by_id = ?`;
+    params.push(req.user.id);
+  }
   const record = await db.get(sql, params);
   if (!record) return res.status(404).json({ error: 'orders not found' });
 
@@ -738,22 +863,110 @@ router.post('/:id/transition', async (req, res) => {
   }
 
   if (move.roles && !move.roles.includes(req.user.role)) {
-    return res.status(403).json({ error: `your role cannot move a orders to "${to}"` });
+    return res.status(403).json({ error: `your role cannot move this order to "${to}"` });
   }
 
-  // The guard runs against the record as it is NOW. Nothing has been
-  // written yet, so a rejection leaves the record exactly where it was.
-  if (move.guard && !move.guard(record)) {
+  // What the move asks for - how it was paid, why it was cancelled -
+  // written with the state, in the same UPDATE.
+  const asked = askedValues(move, req.body?.values);
+  if (asked.error) return res.status(400).json({ error: asked.error });
+  const values = asked.values;
+  const setSql = ['status = ?', ...Object.keys(values).map((k) => `${k} = ?`)].join(', ');
+  const setParams = [to, ...Object.values(values)];
+
+  // The guard runs against the record as it WILL be - with the asked
+  // values in it, so "a payment method is chosen" can be the rule. Nothing
+  // has been written yet, so a rejection leaves the record where it was.
+  if (move.guard && !move.guard({ ...record, ...values })) {
     return res.status(400).json({ error: move.error });
   }
 
   try {
-    // One transaction for the move and the record of it: an audit entry
-    // that outlives a rolled-back write is a lie about what happened.
-    await db.tx(async () => {
-      await db.run(`UPDATE orders SET status = ? WHERE id = ?`, [to, req.params.id]);
-      await recordAudit('orders', req.params.id, 'update', req.user, { status: [from, to] });
+    // A transition is a user write, so the table's on_update actions
+    // fire - the same ones a save from the form would fire, seeing the
+    // same before and after.
+    //
+    // Fetched with SELECT_SQL when those actions read a computed field,
+    // for the reason the PUT path does the same: a document-level
+    // posting - one journal entry for a whole invoice, from a total
+    // that only exists as an aggregate - is written from exactly here,
+    // and a SELECT * would hand it an undefined total that `?? 0`
+    // quietly turns into zero.
+    const oldRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [req.params.id]);
+    let newRow = { ...oldRow, ...values, status: to };
+    const txn = async () => {
+    return db.tx(async () => {
+      await db.run(`UPDATE orders SET ${setSql} WHERE id = ?`, [...setParams, req.params.id]);
+      // The steps below read a computed field off `new`, so the row is
+      // re-read with its full SELECT now that the state has changed.
+      // Inside the transaction: what they see is what will be committed.
+      newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [req.params.id]);
+      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.service === "dine_in"))) await db.run("UPDATE dining_tables SET status = 'free' WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.dining_table_id]);
+      if ((((newRow.status === "void") && (oldRow.status !== "void")) && (newRow.service === "dine_in"))) await db.run("UPDATE dining_tables SET status = 'free' WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.dining_table_id]);
+      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.payment_method === "cash"))) await postEntry({
+        memo: ["Sale ", newRow.receipt_no].join(''),
+        sourceTable: "orders",
+        sourceId: newRow.id,
+        user: postUser,
+        // One side per line, exactly as the schema wrote it. The
+        // amounts are compiled expressions, not an evaluator reading
+        // strings - and post() refuses the whole entry if they do not
+        // balance, which rolls back the write that triggered it.
+        lines: [
+          { account: "1000", debit: newRow.total },
+          { account: "4000", credit: newRow.total },
+        ],
+      });
+      if ((((newRow.status === "paid") && (oldRow.status !== "paid")) && (newRow.payment_method !== "cash"))) await postEntry({
+        memo: ["Sale ", newRow.receipt_no].join(''),
+        sourceTable: "orders",
+        sourceId: newRow.id,
+        user: postUser,
+        // One side per line, exactly as the schema wrote it. The
+        // amounts are compiled expressions, not an evaluator reading
+        // strings - and post() refuses the whole entry if they do not
+        // balance, which rolls back the write that triggered it.
+        lines: [
+          { account: "1100", debit: newRow.total },
+          { account: "4000", credit: newRow.total },
+        ],
+      });
+      if ((((newRow.status === "refunded") && (oldRow.status === "paid")) && (oldRow.payment_method === "cash"))) await postEntry({
+        memo: ["Refund ", newRow.receipt_no].join(''),
+        sourceTable: "orders",
+        sourceId: newRow.id,
+        user: postUser,
+        // One side per line, exactly as the schema wrote it. The
+        // amounts are compiled expressions, not an evaluator reading
+        // strings - and post() refuses the whole entry if they do not
+        // balance, which rolls back the write that triggered it.
+        lines: [
+          { account: "4000", debit: oldRow.total },
+          { account: "1000", credit: oldRow.total },
+        ],
+      });
+      if ((((newRow.status === "refunded") && (oldRow.status === "paid")) && (oldRow.payment_method !== "cash"))) await postEntry({
+        memo: ["Refund ", newRow.receipt_no].join(''),
+        sourceTable: "orders",
+        sourceId: newRow.id,
+        user: postUser,
+        // One side per line, exactly as the schema wrote it. The
+        // amounts are compiled expressions, not an evaluator reading
+        // strings - and post() refuses the whole entry if they do not
+        // balance, which rolls back the write that triggered it.
+        lines: [
+          { account: "4000", debit: oldRow.total },
+          { account: "1100", credit: oldRow.total },
+        ],
+      });
+      // A state change is the most audit-worthy write this table has,
+      // and the transition endpoint is the one path that does not go
+      // through the audited PUT - so it records its own entry, inside
+      // the same transaction, from the same before/after the actions saw.
+      await recordAudit('orders', oldRow.id, 'update', req.user, { status: [from, to], ...Object.fromEntries(Object.entries(values).map(([k, v]) => [k, [oldRow[k] ?? null, v]])) });
     });
+  };
+    await txn();
 
     const row = await db.get(`${SELECT_SQL} WHERE id = ?`, [req.params.id]);
     row.order_items = await selectLines(row.id);
@@ -777,6 +990,10 @@ router.post('/:id/restore', async (req, res) => {
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   const params = [req.params.id];
   let sql = RESTORE_SQL;
+  if (level === 'own') {
+    sql += ` AND served_by_id = ?`;
+    params.push(req.user.id);
+  }
   const info = await db.run(sql, params);
   // Zero changes means it was never archived, or is not this role's to
   // restore. Both are 404 for the same reason a hidden row is: telling
@@ -816,6 +1033,10 @@ router.post('/restore', async (req, res) => {
     for (const id of ids) {
       const params = [id];
       let sql = RESTORE_SQL;
+      if (level === 'own') {
+        sql += ` AND served_by_id = ?`;
+        params.push(req.user.id);
+      }
       restored += (await db.run(sql, params)).changes;
     }
     return restored;

@@ -44,7 +44,7 @@ const TABLE_LABELS = {
   "expenses": { label: "Expenses", ownable: false },
   "maintenance": { label: "Maintenance", ownable: false },
   "order_items": { label: "Order Items", ownable: false },
-  "orders": { label: "Orders", ownable: false },
+  "orders": { label: "Orders", ownable: true },
   "products": { label: "Products", ownable: false },
   "purchase_lines": { label: "Purchase Lines", ownable: false },
   "purchase_orders": { label: "Purchase Orders", ownable: false },

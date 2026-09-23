@@ -318,6 +318,7 @@ function CustomersFormInner({ initial, record, isNew, id, navigate, queryClient,
         {/* The action bar stays reachable on a long form rather than
             sitting below the fold at the bottom of the page. */}
         <Paper
+          className="action-bar"
           {...styleTokens.surface}
           mt="md"
           pos="sticky"
@@ -329,7 +330,7 @@ function CustomersFormInner({ initial, record, isNew, id, navigate, queryClient,
               <Button
                 type="submit"
                 loading={saving}
-                disabled={!isNew && !canUpdate}
+                disabled={(!isNew && !canUpdate)}
                 leftSection={<IconDeviceFloppy size={16} />}
               >
                 {t('ui.save', 'Save')}
@@ -466,7 +467,6 @@ function OrdersSection({ parentId }) {
       discount_percent: '',
       note: '',
       dining_table_id: null,
-      served_by_id: null,
     },
   });
 
@@ -521,14 +521,14 @@ function OrdersSection({ parentId }) {
           <Table.Thead>
             <Table.Tr>
               <Table.Th ta={ false ? 'end' : undefined}>{t("orders.receipt_no", "Receipt No")}</Table.Th>
-              <Table.Th ta={ false ? 'end' : undefined}>{t("ui.created_at", "Created At")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("orders.status", "Status")}</Table.Th>
               <Table.Th ta={ false ? 'end' : undefined}>{t("orders.service", "Service")}</Table.Th>
               <Table.Th ta={ false ? 'end' : undefined}>{t("orders.dining_table", "Dining Table")}</Table.Th>
-              <Table.Th ta={ false ? 'end' : undefined}>{t("orders.status", "Status")}</Table.Th>
-              <Table.Th ta={ false ? 'end' : undefined}>{t("orders.payment_method", "Payment Method")}</Table.Th>
               <Table.Th ta={ true ? 'end' : undefined}>{t("orders.total", "Total")}</Table.Th>
-              <Table.Th ta={ true ? 'end' : undefined}>{t("orders.item_count", "Item Count")}</Table.Th>
               <Table.Th ta={ false ? 'end' : undefined}>{t("orders.served_by", "Served By")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("ui.created_at", "Created At")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("orders.payment_method", "Payment Method")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("orders.item_count", "Item Count")}</Table.Th>
               <Table.Th w={60} />
             </Table.Tr>
           </Table.Thead>
@@ -552,7 +552,7 @@ function OrdersSection({ parentId }) {
                     {formatValue(row["receipt_no"], "sequence")}
                   </Table.Td>
                   <Table.Td className={ false ? 'numeric-cell' : undefined}>
-                    {formatValue(row["created_at"], "datetime")}
+                    {formatValue(row["status"], "enum")}
                   </Table.Td>
                   <Table.Td className={ false ? 'numeric-cell' : undefined}>
                     {formatValue(row["service"], "enum")}
@@ -560,20 +560,20 @@ function OrdersSection({ parentId }) {
                   <Table.Td className={ false ? 'numeric-cell' : undefined}>
                     {formatValue(row["dining_table_label"], "string")}
                   </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["total"], "decimal")}
+                  </Table.Td>
                   <Table.Td className={ false ? 'numeric-cell' : undefined}>
-                    {formatValue(row["status"], "enum")}
+                    {formatValue(row["served_by_label"], "string")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["created_at"], "datetime")}
                   </Table.Td>
                   <Table.Td className={ false ? 'numeric-cell' : undefined}>
                     {formatValue(row["payment_method"], "enum")}
                   </Table.Td>
                   <Table.Td className={ true ? 'numeric-cell' : undefined}>
-                    {formatValue(row["total"], "decimal")}
-                  </Table.Td>
-                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
                     {formatValue(row["item_count"], "int")}
-                  </Table.Td>
-                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
-                    {formatValue(row["served_by_label"], "string")}
                   </Table.Td>
                   <Table.Td>
                     <Button
@@ -605,12 +605,12 @@ function OrdersSection({ parentId }) {
           <Select
             label={t("orders.status", "Status")}
             required={ true }
-            data={["paid", "refunded", "void"]}
+            data={["open", "paid", "refunded", "void"]}
             {...addForm.getInputProps("status")}
           />
           <Select
             label={t("orders.payment_method", "Payment Method")}
-            required={ true }
+            required={ false }
             data={["cash", "card", "mobile"]}
             {...addForm.getInputProps("payment_method")}
           />
@@ -631,14 +631,6 @@ function OrdersSection({ parentId }) {
             required={ false }
             value={addForm.values.dining_table_id}
             onChange={(v) => addForm.setFieldValue("dining_table_id", v)}
-          />
-          <RelationSelect
-            table="users"
-            labelKey="id"
-            label={t("orders.served_by", "Served By")}
-            required={ false }
-            value={addForm.values.served_by_id}
-            onChange={(v) => addForm.setFieldValue("served_by_id", v)}
           />
           <Button type="submit" loading={adding} leftSection={<IconPlus size={16} />}>
             {t('ui.add', 'Add')}

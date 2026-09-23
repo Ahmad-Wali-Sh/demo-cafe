@@ -17,6 +17,7 @@ import {
   Divider,
   Group,
   Loader,
+  Menu,
   Modal,
   NumberInput,
   Paper,
@@ -33,11 +34,13 @@ import {
 import DateField from '../../components/DateField.jsx';
 import LookupSelect from '../../components/LookupSelect.jsx';
 import DateTimeField from '../../components/DateTimeField.jsx';
+import { useMediaQuery } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { IconAlertTriangle, IconArrowBackUp, IconCashRegister, IconChevronDown, IconChevronUp, IconCircleX, IconDeviceFloppy, IconPlus, IconPrinter, IconReceiptRefund, IconTrash, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowBackUp, IconCash, IconCashRegister, IconChevronDown, IconChevronUp, IconCircleX, IconDeviceFloppy, IconPlus, IconPrinter, IconReceiptRefund, IconTrash, IconX } from '@tabler/icons-react';
 import { apiDelete, apiGet, apiPost, apiPut } from '../../api/client.js';
 import { formatDecimal, formatValue } from '../../format.js';
 import { useT } from '../../i18n.jsx';
+import { autoPrint } from '../../autoprint.js';
 import { ManageButton, canManage } from '../../managers.jsx';
 import { styleTokens } from '../../theme.js';
 import PageHeader from '../../components/PageHeader.jsx';
@@ -53,6 +56,7 @@ const EMPTY_HEADER = {
   service: "dine_in",
   dining_table_id: null,
   customer_id: null,
+  note: '',
 };
 
 // How many editable cells a row has. The LAST one is the only cell that
@@ -71,6 +75,27 @@ const LINE_FIELD_COUNT = 3;
 // cannot ask.
 const TRANSITIONS = [
   {
+    from: "open",
+    to: "paid",
+    labelKey: "transition.orders.open.paid",
+    label: "Take payment",
+    color: "green",
+    confirm: false,
+    ask: [{ key: "payment_method", labelKey: "orders.payment_method", label: "Payment Method", kind: "enum", values: ["cash", "card", "mobile"] }],
+    roles: ["admin", "manager", "cashier"],
+    Icon: IconCash,
+  },
+  {
+    from: "open",
+    to: "void",
+    labelKey: "transition.orders.open.void",
+    label: "Cancel order",
+    color: "red",
+    confirm: true,
+    roles: ["admin", "manager"],
+    Icon: IconCircleX,
+  },
+  {
     from: "paid",
     to: "refunded",
     labelKey: "transition.orders.paid.refunded",
@@ -80,17 +105,12 @@ const TRANSITIONS = [
     roles: ["admin", "manager"],
     Icon: IconReceiptRefund,
   },
-  {
-    from: "paid",
-    to: "void",
-    labelKey: "transition.orders.paid.void",
-    label: "Void",
-    color: "red",
-    confirm: true,
-    roles: ["admin"],
-    Icon: IconCircleX,
-  },
 ];
+
+// States in which a record is finished: moved on by a transition, never
+// edited or deleted. The API refuses the edit too; this only stops the
+// page from offering one.
+const LOCKED = ["paid", "refunded", "void"];
 
 
 // A key that is stable across re-orders, which the array index is not.
@@ -171,6 +191,9 @@ function OrdersDocumentInner({ record, isNew, id, navigate, queryClient }) {
   const [header, setHeader] = useState(() =>
     isNew ? { ...EMPTY_HEADER } : { ...EMPTY_HEADER, ...record }
   );
+  const locked = !isNew && LOCKED.includes(String(header.status));
+  // Phones stack each line as a card rather than scroll a 700px grid.
+  const phone = useMediaQuery('(max-width: 48em)');
   const [lines, setLines] = useState(() =>
     isNew ? [emptyLine()] : (record?.order_items ?? []).map((l) => ({ ...l, _key: nextLineKey() }))
   );
@@ -367,6 +390,7 @@ function OrdersDocumentInner({ record, isNew, id, navigate, queryClient }) {
         ? await apiPost('/orders', payload)
         : await apiPut(`/orders/${id}`, payload);
       queryClient.invalidateQueries({ queryKey: ["orders"] });
+      if (isNew) autoPrint("orders", saved?.id, 'create');
       notifications.show({
         color: 'teal',
         message: isNew
@@ -475,6 +499,7 @@ function OrdersDocumentInner({ record, isNew, id, navigate, queryClient }) {
             <TransitionBar
               table={"orders"}
               recordId={id}
+              onMoved={(to) => autoPrint("orders", id, to)}
               transitions={TRANSITIONS}
               current={String(header.status)}
               role={user?.role}
@@ -487,7 +512,9 @@ function OrdersDocumentInner({ record, isNew, id, navigate, queryClient }) {
         </Paper>
       )}
 
-
+      {/* A finished record: every input below is disabled natively by the
+          fieldset, and Save and Delete are not offered. */}
+      <fieldset disabled={locked} className="plain-fieldset">
       {/* The header is chosen once; the lines are the work. So what
           stays on screen is the handful of fields that identify the
           document, and the rest - the second date, the rate, three
@@ -520,6 +547,12 @@ function OrdersDocumentInner({ record, isNew, id, navigate, queryClient }) {
             value={header.customer_id}
             onChange={(v) => setHeader((h) => ({ ...h, customer_id: v }))}
           />
+          <TextInput
+            label={t("orders.note", "Note")}
+            required={ false }
+            value={header.note ?? ''}
+            onChange={(e) => setHeader((h) => ({ ...h, note: e.currentTarget.value }))}
+          />
         </SimpleGrid>
       </Card>
 
@@ -546,8 +579,8 @@ function OrdersDocumentInner({ record, isNew, id, navigate, queryClient }) {
 
             type="native" rather than the ScrollArea default: a sticky
             head has to stick to the element that actually scrolls. */}
-        <Table.ScrollContainer minWidth={700} maxHeight="min(58vh, 620px)" type="native">
-          <Table {...styleTokens.table} stickyHeader>
+        <Table.ScrollContainer minWidth={phone ? 0 : 700} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
+          <Table {...styleTokens.table} stickyHeader className="line-grid stack-table">
             <Table.Thead>
               <Table.Tr>
                 <Table.Th ta="end">{t("order_items.quantity", "Quantity")}</Table.Th>
@@ -644,31 +677,56 @@ function OrdersDocumentInner({ record, isNew, id, navigate, queryClient }) {
         </Group>
       </Card>
 
-      <Paper {...styleTokens.surface} pos="sticky" bottom={0} style={{ zIndex: 2 }}>
+      </fieldset>
+      <Paper {...styleTokens.surface} pos="sticky" bottom={0} className="action-bar" style={{ zIndex: 2 }}>
         <Group justify="space-between">
           <Group gap="xs">
-            <Button onClick={handleSave} loading={saving} leftSection={<IconDeviceFloppy size={16} />}>
-              {t('ui.save', 'Save')}
-            </Button>
+            {locked ? (
+              <Text size="sm" c="dimmed">
+                {t('ui.record_locked', 'This is {state}; it can no longer be changed.', { state: String(header.status).replace(/_/g, ' ') })}
+              </Text>
+            ) : (
+              <Button onClick={handleSave} loading={saving} leftSection={<IconDeviceFloppy size={16} />}>
+                {t('ui.save', 'Save')}
+              </Button>
+            )}
             <Button component={Link} to="/orders" variant="default">
               {t('ui.cancel', 'Cancel')}
             </Button>
             {/* Only for a saved document: printing an unsaved one would
                 produce a sheet for a record that does not exist. */}
+            {/* One record, several pieces of paper - an invoice, a
+                delivery note, a job card - so the button is a menu. It
+                is a menu only when there is more than one: a menu with
+                one entry is a button wearing a chevron. */}
             {!isNew && (
-              <Button
-                component={Link}
-                to={`/orders/${id}/print`}
-                target="_blank"
-                variant="default"
-                leftSection={<IconPrinter size={16} />}
-              >
-                {t('ui.print', 'Print')}
-              </Button>
+              <Menu position="bottom-end" withinPortal>
+                <Menu.Target>
+                  <Button variant="default" leftSection={<IconPrinter size={16} />}>
+                    {t('ui.print', 'Print')}
+                  </Button>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Item
+                    component="a"
+                    href={`/orders/${id}/print/kitchen`}
+                    target="_blank"
+                  >
+                    {t("orders.print.kitchen", "Kitchen ticket")}
+                  </Menu.Item>
+                  <Menu.Item
+                    component="a"
+                    href={`/orders/${id}/print/receipt`}
+                    target="_blank"
+                  >
+                    {t("orders.print.receipt", "Receipt")}
+                  </Menu.Item>
+                </Menu.Dropdown>
+              </Menu>
             )}
           </Group>
 
-          {!isNew && canDelete && (
+          {!isNew && canDelete && !locked && (
             <Button
               color="red"
               variant="light"
@@ -716,7 +774,7 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
   const t = useT();
   return (
     <Table.Tr ref={(node) => registerRow(index, node)}>
-      <Table.Td data-cell={0}>
+      <Table.Td data-cell={0} data-label={t("order_items.quantity", "Quantity")}>
         <NumberInput
           allowDecimal={false}
           min={ 1 }
@@ -727,7 +785,7 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
           ta="end"
         />
       </Table.Td>
-      <Table.Td data-cell={1}>
+      <Table.Td data-cell={1} data-label={t("order_items.price", "Price")}>
         <NumberInput
           decimalScale={2}
           fixedDecimalScale
@@ -739,7 +797,7 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
           ta="end"
         />
       </Table.Td>
-      <Table.Td data-cell={2}>
+      <Table.Td data-cell={2} data-wide data-label={t("order_items.product", "Product")}>
         <RelationSelect
           table="products"
           labelKey="name"
@@ -749,10 +807,10 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
           compact
         />
       </Table.Td>
-      <Table.Td className="numeric-cell">
+      <Table.Td className="numeric-cell" data-label={t('ui.amount', 'Amount')}>
         {formatDecimal(lineAmount(line))}
       </Table.Td>
-      <Table.Td>
+      <Table.Td data-actions>
         <ActionIcon
           color="red"
           variant="subtle"
