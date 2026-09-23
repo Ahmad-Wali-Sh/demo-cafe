@@ -104,7 +104,6 @@ popular = {"Espresso": 6, "Cappuccino": 5, "Latte": 5, "Green tea": 7, "Kahwa (p
 names = list(popular)
 weights = [popular[n] for n in names]
 order_dates = {}
-receipts_by_day = {}
 for ago in range(13, -1, -1):
     d = today - dt.timedelta(days=ago)
     count = rng.randint(9, 13) + (5 if d.weekday() in (3, 4) else 0)   # Thu/Fri
