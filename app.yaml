@@ -1,17 +1,15 @@
-# The smallest complete demo app: an appointment book for a small
-# practice - clients, services, and appointments on a calendar that move
-# from booked to done. Copy this file to start a new demo and replace the
-# tables; the top of it (database, features, auth, roles) is the part every
-# demo shares.
+# Cafe System - the public demo at cafe.sharifylabs.com.
 #
-#   appgen validate -f app.yaml
-#   appgen generate -f app.yaml -o generated --target linux
+# A cafe run end to end: a register that takes dine-in and takeaway orders
+# at a table, a floor of tables moving between free, occupied and waiting
+# to pay, a menu whose items can be taken off for the day, regular
+# customers with credit, staff shifts, purchasing, upkeep and the books.
 #
-# What makes it a demo rather than an app somebody is sold:
-#   - database: postgres     it runs on a server, reset from a snapshot
-#   - features.demo: true    the shared seeded logins cannot be changed
-#   - no features.license    a public demo has no machine to activate
-#   - seeded logins          quoted, because `$` breaks shells and YAML tools
+# Built from appgen's examples/cafe, as a demo: PostgreSQL, features.demo
+# (the shared login cannot be changed), no licence. The transactions -
+# sales, purchases, expenses, reservations, shifts, repairs - are made by
+# demo/activity.py through the API after a fresh database, so stock, the
+# ledger and the notifications agree with them exactly as in real use.
 
 app: cafe
 database: postgres
@@ -19,114 +17,791 @@ database: postgres
 features:
   auth: true
   permissions: true
-  demo: true
+  actions: true
+  audit: true           # who changed what, when
+  accounting: true      # a double-entry ledger
+  notifications: true   # low stock, urgent repairs
+  demo: true            # a public demo: the shared login stays as it is
 
 theme:
-  primary: "#0E7490"
+  primary: "#0F766E"
+  secondary: "#F59E0B"
   radius: md
   mode: light
   font: inter
+  font_arabic: vazirmatn
 
 ui:
   nav: side
-  style: modern
+  style: soft
+  density: comfortable
   groups:
-    - label: Diary
-      icon: calendar
-      links: [dashboard]
-      tables: [appointments, clients]
-    - label: Setup
-      icon: settings
-      collapsed: true
-      tables: [services]
-      links: [reports, settings]
+    - { label: Front of house, icon: cash-register, links: [dashboard], tables: [orders, dining_tables, reservations] }
+    - { label: Menu,           icon: coffee,        tables: [products, categories] }
+    - { label: People,         icon: users,         tables: [customers, shifts] }
+    - { label: Purchasing,     icon: truck,         tables: [purchase_orders, suppliers] }
+    - { label: Back office,    icon: briefcase,     tables: [expenses, maintenance, order_items, purchase_lines], links: [reports, accounting, audit, settings] }
+
+i18n:
+  default: en
+  languages: [en, fa]
+  rtl: [fa]
+  calendar: gregorian
+  strings:
+    language.en: { en: English }
+    language.fa: { fa: فارسی }
+
+    products:        { en: Menu items,      fa: اقلام منو }
+    categories:      { en: Categories,      fa: دسته‌بندی‌ها }
+    orders:          { en: Orders,          fa: سفارش‌ها }
+    order_items:     { en: Order lines,     fa: اقلام سفارش }
+    dining_tables:   { en: Tables,          fa: میزها }
+    customers:       { en: Customers,       fa: مشتریان }
+    shifts:          { en: Shifts,          fa: شیفت‌ها }
+    suppliers:       { en: Suppliers,       fa: تأمین‌کنندگان }
+    purchase_orders: { en: Purchase orders, fa: سفارش‌های خرید }
+    purchase_lines:  { en: Purchase lines,  fa: اقلام خرید }
+    reservations:    { en: Reservations,    fa: رزروها }
+    maintenance:     { en: Maintenance,     fa: تعمیرات }
+    expenses:        { en: Expenses,        fa: هزینه‌ها }
+
+    nav.Front of house: { en: Front of house, fa: سالن }
+    nav.Menu:           { en: Menu,           fa: منو }
+    nav.People:         { en: People,         fa: افراد }
+    nav.Purchasing:     { en: Purchasing,     fa: خرید }
+    nav.Back office:    { en: Back office,    fa: اداری }
+
+    products.name:      { fa: نام }
+    products.price:     { fa: قیمت }
+    products.stock:     { fa: موجودی }
+    products.available: { en: On the menu today, fa: موجود امروز }
+    products.category:  { fa: دسته‌بندی }
+    products.photo:     { fa: تصویر }
+
+    orders.receipt_no:     { fa: شماره رسید }
+    orders.service:        { en: Service, fa: نوع سرویس }
+    orders.service.dine_in:  { en: Dine in, fa: در سالن }
+    orders.service.takeaway: { en: Takeaway, fa: بیرون‌بر }
+    orders.dining_table:   { en: Table, fa: میز }
+    orders.status:         { fa: وضعیت }
+    orders.payment_method: { fa: روش پرداخت }
+    orders.customer:       { fa: مشتری }
+    orders.total:          { fa: جمع کل }
+
+    dining_tables.status.free:           { en: Free, fa: خالی }
+    dining_tables.status.occupied:       { en: Occupied, fa: اشغال }
+    dining_tables.status.waiting_to_pay: { en: Waiting to pay, fa: منتظر پرداخت }
+    dining_tables.status.reserved:       { en: Reserved, fa: رزرو }
+
+    customers.name:   { fa: نام }
+    customers.phone:  { fa: تلفن }
+    customers.credit: { en: Owes, fa: بدهی }
+
+    expenses.amount:  { fa: مبلغ }
+    expenses.date:    { fa: تاریخ }
+
+settings:
+  public: [app_name, logo]
+  fields:
+    app_name:     { type: string, default: "Herat Cafe" }
+    logo:         { type: image, accept: [png, jpg, webp], max_size: 1MB }
+    address:      { type: text, default: "Chowk-e-Gulha, Herat" }
+    phone:        { type: string, default: "+93 700 000 000" }
+    currency:     { type: string, default: "AFN" }
+    low_stock_threshold: { type: int, default: 5, min: 0 }
 
 auth:
   table: users
   identity: username
   password_field: password
+  # admin is the demo login. The other three are the cafe's staff, so the
+  # shift rota and "served by" have people in them; their passwords are
+  # random and handed to nobody.
   seed:
-    - { username: admin, password: "admin$8", role: admin, name: Owner }
-    - { username: desk,  password: "desk$8",  role: desk,  name: Front Desk }
+    - { username: admin,  password: "admin$8", role: admin,   name: Cafe Owner }
+    - { username: jawad,  password: "J7q#kP2v!xR9wL4m", role: manager, name: Jawad Ahmadi }
+    - { username: sara,   password: "S3n@vB8c%tY6pQ1z", role: cashier, name: Sara Karimi }
+    - { username: nasir,  password: "N5d&hW2k*gT8rE4x", role: cashier, name: Nasir Popal }
 
 roles:
   admin:
     tables: "*"
-  desk:
+
+  # Runs the floor: everything operational, but not the books and not
+  # other people's accounts.
+  manager:
     tables:
-      appointments: { create: true, read: true, update: true, delete: false }
-      clients:      { create: true, read: true, update: true, delete: false }
-      services:     { read: true }
+      orders:          { create: true, read: true, update: true, delete: true }
+      order_items:     { create: true, read: true, update: true, delete: true }
+      dining_tables:   { create: true, read: true, update: true, delete: false }
+      products:        { create: true, read: true, update: true, delete: false }
+      categories:      { create: true, read: true, update: true, delete: false }
+      customers:       { create: true, read: true, update: true, delete: true }
+      shifts:          { create: true, read: true, update: true, delete: true }
+      suppliers:       { create: true, read: true, update: true, delete: false }
+      purchase_orders: { create: true, read: true, update: true, delete: true }
+      purchase_lines:  { create: true, read: true, update: true, delete: true }
+      reservations:    { create: true, read: true, update: true, delete: true }
+      maintenance:     { create: true, read: true, update: true, delete: false }
+      expenses:        { create: true, read: true, update: true, delete: false }
+      users:           { read: own, update: own }
+      settings:        { read: true, update: true }
+
+  cashier:
+    tables:
+      orders:        { create: true, read: true, update: true, delete: false }
+      order_items:   { create: true, read: true, update: true, delete: true }
+      dining_tables: { read: true, update: true }
+      products:      { read: true }
+      categories:    { read: true }
+      customers:     { create: true, read: true, update: true, delete: false }
+      shifts:        { read: true }
+      reservations:  { create: true, read: true, update: true, delete: false }
+      maintenance:   { create: true, read: true, update: true, delete: false }
+      users:         { read: own, update: own }
+      settings:      { read: true }
+
+accounting:
+  currency: AFN
+  accounts:
+    "1000": { name: Cash,               type: asset }
+    "1100": { name: Card and mobile,    type: asset }
+    "1200": { name: Inventory,          type: asset }
+    "2000": { name: Accounts Payable,   type: liability }
+    "3000": { name: Owner Equity,       type: equity }
+    "4000": { name: Sales Revenue,      type: revenue }
+    "5000": { name: Operating Expenses, type: expense }
+    "5100": { name: Rent,               type: expense, parent: "5000" }
+    "5200": { name: Utilities,          type: expense, parent: "5000" }
+    "5300": { name: Wages,              type: expense, parent: "5000" }
+    "5400": { name: Supplies,           type: expense, parent: "5000" }
+
+audit:
+  tables: "*"
+  events: [create, update, delete]
+
+notifications:
+  retain_days: 90
+
+reports:
+  daily_sales:
+    title: Daily Sales
+    icon: chart-line
+    table: order_items
+    group_by: { field: order.created_at, bucket: day, label: Day }
+    metrics:
+      - { label: Revenue, expr: "sum(quantity * price)" }
+      - { label: Items,   expr: "sum(quantity)" }
+    chart: { type: line, x: bucket, y: [Revenue] }
+
+  top_products:
+    title: Best Sellers
+    icon: chart-bar
+    table: order_items
+    group_by: { field: product.name, label: Item }
+    metrics:
+      - { label: Sold,    expr: "sum(quantity)" }
+      - { label: Revenue, expr: "sum(quantity * price)" }
+    chart: { type: bar, x: bucket, y: [Sold] }
+    sort: Sold
+    limit: 10
+
+  sales_by_service:
+    title: Dine-in and Takeaway
+    icon: chart-pie
+    table: order_items
+    group_by: { field: order.service, label: Service }
+    metrics:
+      - { label: Revenue, expr: "sum(quantity * price)" }
+      - { label: Lines,   expr: "count()" }
+    chart: { type: donut, x: bucket, y: [Revenue] }
+
+  expenses_by_category:
+    title: Expenses by Category
+    icon: chart-pie
+    table: expenses
+    group_by: { field: category, label: Category }
+    metrics:
+      - { label: Total, expr: "sum(amount)" }
+      - { label: Count, expr: "count()" }
+    chart: { type: donut, x: bucket, y: [Total] }
+
+  monthly_expenses:
+    title: Monthly Expenses
+    icon: chart-area
+    table: expenses
+    group_by: { field: date, bucket: month, label: Month }
+    metrics:
+      - { label: Total, expr: "sum(amount)" }
+    chart: { type: area, x: bucket, y: [Total] }
+
+  purchases_by_product:
+    title: Stock Bought
+    icon: truck
+    table: purchase_lines
+    group_by: { field: product.name, label: Item }
+    metrics:
+      - { label: Cost,  expr: "sum(quantity * unit_cost)" }
+      - { label: Units, expr: "sum(quantity)" }
+    chart: { type: bar, x: bucket, y: [Cost] }
+
+dashboard:
+  title: Today at the Cafe
+  cards:
+    - { label: Revenue Today,  report: daily_sales,          metric: Revenue, agg: last, icon: cash,          color: teal }
+    - { label: Items Sold,     report: daily_sales,          metric: Items,   agg: sum,  icon: shopping-cart, color: blue }
+    - { label: Total Expenses, report: expenses_by_category, metric: Total,   agg: sum,  icon: receipt,       color: orange }
+    - { label: Stock Bought,   report: purchases_by_product, metric: Units,   agg: sum,  icon: truck,         color: violet }
+  charts: [daily_sales, top_products, sales_by_service, expenses_by_category]
 
 tables:
-  clients:
-    columns:
-      name:  { type: string, required: true }
-      phone: { type: string, required: true, unique: true }
-    ui:
-      icon: user
-      label: name
-      list: [name, phone]
-      search: [name, phone]
-      sort: name
-    seed:
-      - { name: Sara Ahmadi, phone: "0700 100 200" }
-      - { name: Omid Sultani, phone: "0700 300 400" }
+  # ---------------------------------------------------------------
+  # Menu
+  # ---------------------------------------------------------------
 
-  services:
+  categories:
+    columns:
+      name: { type: string, required: true, unique: true }
+    seed:
+      - { name: Hot drinks }
+      - { name: Cold drinks }
+      - { name: Pastries }
+      - { name: Breakfast }
+      - { name: Snacks }
+    ui:
+      icon: tags
+      color: violet
+      label: name
+      list: [name]
+      search: [name]
+      sort: name
+
+  suppliers:
     columns:
       name:    { type: string, required: true, unique: true }
-      minutes: { type: int, required: true, min: 5, default: 30 }
-      price:   { type: decimal, required: true, min: 0 }
-    ui:
-      icon: list-check
-      label: name
-      list: [name, minutes, price]
-      sort: name
+      contact: { type: string }
+      phone:   { type: string }
+      email:   { type: string }
+      notes:   { type: text }
     seed:
-      - { name: Consultation, minutes: 30, price: 500 }
-      - { name: Follow-up, minutes: 15, price: 250 }
+      - { name: Kabul Coffee Roasters, contact: Farid,  phone: "0700 100 100" }
+      - { name: Green Valley Dairy,    contact: Sima,   phone: "0700 200 200" }
+      - { name: Herat Bakery,          contact: Wahid,  phone: "0700 300 300" }
+    ui:
+      icon: building-store
+      color: indigo
+      label: name
+      list: [name, contact, phone, email]
+      search: [name, contact, phone, email]
+      sort: name
 
-  appointments:
-    page: calendar
-    calendar:
-      date_field: starts_at
-      title: client
-      color_field: status
+  products:
     columns:
-      starts_at: { type: datetime, required: true, default: now }
-      status:    { type: enum, values: [booked, arrived, done, no_show], default: booked }
-      notes:     { type: text }
+      name:        { type: string, required: true }
+      description: { type: text }
+      price:       { type: decimal, required: true, min: 0 }
+      cost:        { type: decimal, default: 0, min: 0 }
+      stock:       { type: int, default: 0, min: 0 }
+      # Off for the day without deleting it: the till refuses it, and its
+      # history stays where it was.
+      available:   { type: boolean, default: true }
+      photo:       { type: image, accept: [png, jpg, jpeg, webp], max_size: 2MB }
     relations:
-      client:  { type: belongs_to, table: clients }
-      service: { type: belongs_to, table: services }
+      category: { type: belongs_to, table: categories }
+      supplier: { type: belongs_to, table: suppliers }
+    computed:
+      stock_value: { expr: "cost * stock", type: decimal }
+      margin:      { expr: "price - cost", type: decimal }
+      is_low:      { expr: "stock < 10", type: boolean }
+    # Categories: 1 Hot drinks, 2 Cold drinks, 3 Pastries, 4 Breakfast, 5 Snacks.
+    # Suppliers: 1 roaster, 2 dairy, 3 bakery.
+    seed:
+      - { name: Espresso,          price: 60,  cost: 18, stock: 400, category_id: 1, supplier_id: 1 }
+      - { name: Cappuccino,        price: 90,  cost: 28, stock: 300, category_id: 1, supplier_id: 1 }
+      - { name: Latte,             price: 100, cost: 30, stock: 300, category_id: 1, supplier_id: 2 }
+      - { name: Green tea,         price: 40,  cost: 8,  stock: 500, category_id: 1 }
+      - { name: Kahwa (pot),       price: 120, cost: 25, stock: 200, category_id: 1 }
+      - { name: Iced latte,        price: 120, cost: 35, stock: 150, category_id: 2, supplier_id: 2 }
+      - { name: Fresh orange juice, price: 110, cost: 40, stock: 80, category_id: 2 }
+      - { name: Doogh,             price: 50,  cost: 15, stock: 120, category_id: 2, supplier_id: 2 }
+      - { name: Croissant,         price: 70,  cost: 25, stock: 60,  category_id: 3, supplier_id: 3 }
+      - { name: Cardamom cake,     price: 80,  cost: 28, stock: 40,  category_id: 3, supplier_id: 3 }
+      - { name: Kulcha,            price: 30,  cost: 10, stock: 90,  category_id: 3, supplier_id: 3 }
+      - { name: Omelette and naan, price: 150, cost: 55, stock: 70,  category_id: 4 }
+      - { name: Cheese and honey plate, price: 180, cost: 70, stock: 35, category_id: 4, supplier_id: 2 }
+      - { name: Bolani,            price: 100, cost: 35, stock: 50,  category_id: 5 }
+      - { name: Samosa (3),        price: 90,  cost: 30, stock: 12,  category_id: 5 }
+      - { name: Seasonal fruit salad, price: 130, cost: 50, stock: 0, available: false, category_id: 5 }
+    ui:
+      icon: coffee
+      color: teal
+      label: name
+      list: [photo, name, category, price, margin, stock, is_low, available]
+      search: [name, description]
+      sort: name
+      filters:
+        - { field: category,  type: select }
+        - { field: available, type: boolean }
+        - { field: is_low,    type: boolean }
+        - { field: price,     type: range }
+
+  # ---------------------------------------------------------------
+  # The floor
+  # ---------------------------------------------------------------
+
+  # The room, as a board: a lane per state, a card per table. Dragging a
+  # card is a transition, so a table cannot jump from free to "waiting to
+  # pay" without being occupied first.
+  dining_tables:
+    page: board
+    board:
+      column_field: status
+      card:
+        title: name
+        subtitle: area
+        badge: seats
     workflow:
       field: status
       transitions:
-        - { from: booked,  to: arrived, label: "Arrived" }
-        - { from: arrived, to: done,    label: "Done", icon: check }
-        - { from: booked,  to: no_show, label: "Did not come", color: red }
+        - { from: free,           to: occupied,       label: "Seat guests", icon: users }
+        - { from: reserved,       to: occupied,       label: "Guests arrived", icon: users }
+        - { from: free,           to: reserved,       label: "Reserve", icon: calendar-event }
+        - { from: reserved,       to: free,           label: "Release" }
+        - { from: occupied,       to: waiting_to_pay, label: "Bill requested", icon: receipt }
+        - { from: waiting_to_pay, to: free,           label: "Paid, clear the table", icon: check, color: green }
+    columns:
+      name:   { type: string, required: true, unique: true }
+      area:   { type: enum, values: [inside, window, terrace], default: inside, required: true }
+      seats:  { type: int, required: true, min: 1, default: 4 }
+      status: { type: enum, values: [free, occupied, waiting_to_pay, reserved], default: free, required: true }
+    seed:
+      - { name: T1, area: window,  seats: 2, status: occupied }
+      - { name: T2, area: window,  seats: 2, status: free }
+      - { name: T3, area: inside,  seats: 4, status: waiting_to_pay }
+      - { name: T4, area: inside,  seats: 4, status: free }
+      - { name: T5, area: inside,  seats: 6, status: reserved }
+      - { name: T6, area: terrace, seats: 4, status: occupied }
+      - { name: T7, area: terrace, seats: 4, status: free }
+      - { name: T8, area: terrace, seats: 8, status: free }
     ui:
-      icon: calendar-event
-      form: [client, service, starts_at]
-      list: [starts_at, client, service, status]
-      sort: starts_at
+      icon: layout-grid
+      color: orange
+      label: name
+      list: [name, area, seats, status]
+      sort: name
       filters:
         - { field: status, type: select }
+        - { field: area,   type: select }
+
+  # ---------------------------------------------------------------
+  # People
+  # ---------------------------------------------------------------
+
+  customers:
+    page: detail
+    soft_delete: true
+    detail:
+      hero: [name, phone]
+      groups:
+        - { label: Contact, fields: [email, address] }
+        - { label: Account, fields: [credit, loyalty_points, created_at] }
+      related: [orders, reservations]
+    columns:
+      name:           { type: string, required: true }
+      phone:          { type: string, unique: true }
+      email:          { type: string }
+      address:        { type: text }
+      # What a regular has put on their tab. Settled at the counter.
+      credit:         { type: decimal, default: 0, min: 0 }
+      loyalty_points: { type: int, default: 0, min: 0 }
+    relations:
+      orders:       { type: has_many, table: orders, foreign_key: customer_id }
+      reservations: { type: has_many, table: reservations, foreign_key: customer_id }
     seed:
-      - { client_id: 1, service_id: 1, starts_at: "2026-09-21 09:00:00", status: done }
-      - { client_id: 2, service_id: 2, starts_at: "2026-09-23 10:30:00", status: booked }
+      - { name: Zainab Rahimi,  phone: "0790 111 111", email: zainab@example.af, loyalty_points: 120 }
+      - { name: Omid Sherzai,   phone: "0790 222 222", credit: 450, loyalty_points: 45 }
+      - { name: Laila Noori,    phone: "0790 333 333" }
+      - { name: Hamid Farahi,   phone: "0790 444 444", credit: 1200, loyalty_points: 210 }
+      - { name: Maryam Sadat,   phone: "0790 555 555", loyalty_points: 30 }
+    ui:
+      icon: user
+      color: grape
+      label: name
+      list: [name, phone, credit, loyalty_points]
+      search: [name, email, phone]
+      sort: name
+      filters:
+        - { field: credit, type: range }
 
-reports:
-  by_service:
-    title: Appointments by service
-    table: appointments
-    group_by: { field: service.name }
-    metrics:
-      - { label: Appointments, expr: "count()" }
-    chart: { type: bar, x: bucket, y: [Appointments] }
+  # The rota on a calendar: who works when.
+  shifts:
+    page: calendar
+    calendar:
+      date_field: starts_at
+      title: staff
+      color_field: station
+    columns:
+      starts_at: { type: datetime, required: true }
+      ends_at:   { type: datetime, required: true }
+      station:   { type: enum, values: [counter, floor, kitchen], default: counter, required: true }
+      note:      { type: string }
+    relations:
+      staff: { type: belongs_to, table: users }
+    actions:
+      on_create:
+        - guard: "new.ends_at > new.starts_at"
+          error: "A shift has to end after it starts"
+    ui:
+      icon: clock
+      color: cyan
+      form: [staff, station, starts_at, ends_at]
+      list: [starts_at, ends_at, staff, station, note]
+      sort: starts_at
+      filters:
+        - { field: staff,   type: select }
+        - { field: station, type: select }
 
-dashboard:
-  cards:
-    - { label: Appointments, report: by_service, metric: Appointments, agg: sum, icon: calendar-event, color: cyan }
-  charts: [by_service]
+  # ---------------------------------------------------------------
+  # The till
+  # ---------------------------------------------------------------
+
+  orders:
+    page: pos
+    soft_delete: true
+    pos:
+      lines: order_items
+      catalog: products
+      group_by: category
+      tile:    { label: name, price: price, image: photo, badge: stock }
+      line:    { quantity: quantity, price: price }
+      payment: payment_method
+      header:  [service, dining_table, customer]
+      totals:  [subtotal, total, item_count]
+    workflow:
+      field: status
+      transitions:
+        - { from: paid, to: refunded, label: "Refund", icon: receipt-refund,
+            color: red, roles: [admin, manager], confirm: true }
+        - { from: paid, to: void, label: "Void", icon: circle-x,
+            color: red, roles: [admin], confirm: true,
+            guard: "item_count == 0",
+            error: "Only an empty ticket can be voided - refund it instead" }
+    columns:
+      receipt_no:       { type: sequence, format: "R-{YYYY}{MM}{DD}-{####}", reset: daily }
+      service:          { type: enum, values: [dine_in, takeaway], default: dine_in, required: true }
+      status:           { type: enum, values: [paid, refunded, void], default: paid, required: true }
+      payment_method:   { type: enum, values: [cash, card, mobile], default: cash, required: true }
+      discount_percent: { type: decimal, default: 0, min: 0, max: 100 }
+      note:             { type: string }
+    relations:
+      customer:     { type: belongs_to, table: customers }
+      dining_table: { type: belongs_to, table: dining_tables }
+      served_by:    { type: belongs_to, table: users }
+      order_items:  { type: has_many, table: order_items, foreign_key: order_id }
+    computed:
+      subtotal:   { expr: "sum(order_items.quantity * order_items.price)", type: decimal }
+      total:      { expr: "sum(order_items.quantity * order_items.price) * (1 - discount_percent / 100)", type: decimal }
+      item_count: { expr: "count(order_items)", type: int }
+    actions:
+      on_create:
+        - guard: "new.service == 'takeaway' || new.dining_table_id != null"
+          error: "A dine-in order needs a table"
+    ui:
+      icon: cash-register
+      color: blue
+      label: receipt_no
+      list: [receipt_no, created_at, service, dining_table, status, payment_method, customer, total, item_count, served_by]
+      search: [receipt_no, note]
+      sort: created_at
+      filters:
+        - { field: service,        type: select }
+        - { field: status,         type: select }
+        - { field: payment_method, type: select }
+        - { field: dining_table,   type: select }
+        - { field: created_at,     type: date_range }
+
+  order_items:
+    columns:
+      quantity: { type: int, required: true, min: 1 }
+      price:    { type: decimal, required: true, min: 0 }
+    relations:
+      order:   { type: belongs_to, table: orders }
+      product: { type: belongs_to, table: products }
+    computed:
+      line_total: { expr: "quantity * price", type: decimal }
+    actions:
+      on_create:
+        - guard: "product.available"
+          error: "That item is off the menu today"
+
+        - guard: "new.quantity <= product.stock"
+          error: "Not enough stock for this item"
+
+        - do: update
+          table: products
+          where: "id == new.product_id"
+          set:
+            stock: "stock - new.quantity"
+
+        - when: "product.stock - new.quantity < 10"
+          do: notify
+          to: { role: manager }
+          level: warning
+          title: "concat('Low stock: ', product.name)"
+          body:  "concat('Down to ', product.stock - new.quantity, ' after this sale.')"
+          link: products
+          link_id: "new.product_id"
+
+        - do: post
+          memo: "concat('Sold ', new.quantity, ' x ', product.name)"
+          lines:
+            - { account: "1000", debit:  "new.quantity * new.price" }
+            - { account: "4000", credit: "new.quantity * new.price" }
+
+      on_delete:
+        - do: update
+          table: products
+          where: "id == old.product_id"
+          set:
+            stock: "stock + old.quantity"
+
+        - do: post
+          memo: "concat('Reversed ', old.quantity, ' x ', product.name)"
+          lines:
+            - { account: "4000", debit:  "old.quantity * old.price" }
+            - { account: "1000", credit: "old.quantity * old.price" }
+    ui:
+      icon: list-details
+      color: cyan
+      label: id
+      list: [order, product, quantity, price, line_total]
+      sort: id
+      filters:
+        - { field: product, type: select }
+
+  # ---------------------------------------------------------------
+  # Purchasing
+  # ---------------------------------------------------------------
+
+  purchase_orders:
+    page: document
+    duplicate: true
+    document:
+      lines: purchase_lines
+      header: [supplier, status, expected_on, note]
+      totals: [total, line_count]
+      line_fields: [product, quantity, unit_cost]
+      line_total: line_total
+      carry:
+        product: { unit_cost: cost }
+    workflow:
+      field: status
+      transitions:
+        - { from: draft, to: ordered, label: "Send to supplier", icon: send,
+            guard: "line_count > 0",
+            error: "A purchase order with no lines cannot be sent" }
+        - { from: ordered, to: received, label: "Mark received", icon: package,
+            color: green, roles: [admin, manager] }
+        - { from: "*", to: cancelled, label: "Cancel", icon: circle-x,
+            color: red, roles: [admin, manager], confirm: true }
+    columns:
+      po_no:       { type: sequence, format: "PO-{YYYY}-{####}", reset: yearly }
+      status:      { type: enum, values: [draft, ordered, received, cancelled], default: draft, required: true }
+      expected_on: { type: date }
+      note:        { type: text }
+    relations:
+      supplier:       { type: belongs_to, table: suppliers }
+      purchase_lines: { type: has_many, table: purchase_lines, foreign_key: purchase_order_id }
+    computed:
+      total:      { expr: "sum(purchase_lines.quantity * purchase_lines.unit_cost)", type: decimal }
+      line_count: { expr: "count(purchase_lines)", type: int }
+    ui:
+      icon: clipboard-list
+      color: indigo
+      label: po_no
+      list: [po_no, supplier, status, expected_on, total, line_count, created_at]
+      search: [po_no, note]
+      sort: created_at
+      filters:
+        - { field: status,     type: select }
+        - { field: supplier,   type: select }
+        - { field: created_at, type: date_range }
+
+  purchase_lines:
+    columns:
+      quantity:  { type: int, required: true, min: 1 }
+      unit_cost: { type: decimal, required: true, min: 0 }
+    relations:
+      purchase_order: { type: belongs_to, table: purchase_orders }
+      product:        { type: belongs_to, table: products }
+    computed:
+      line_total: { expr: "quantity * unit_cost", type: decimal }
+    actions:
+      on_create:
+        - do: update
+          table: products
+          where: "id == new.product_id"
+          set:
+            stock: "stock + new.quantity"
+
+        - do: post
+          memo: "concat('Received ', new.quantity, ' x ', product.name)"
+          lines:
+            - { account: "1200", debit:  "new.quantity * new.unit_cost" }
+            - { account: "2000", credit: "new.quantity * new.unit_cost" }
+
+      on_delete:
+        - do: update
+          table: products
+          where: "id == old.product_id"
+          set:
+            stock: "stock - old.quantity"
+
+        - do: post
+          memo: "concat('Un-received ', old.quantity, ' x ', product.name)"
+          lines:
+            - { account: "2000", debit:  "old.quantity * old.unit_cost" }
+            - { account: "1200", credit: "old.quantity * old.unit_cost" }
+    ui:
+      icon: box
+      color: cyan
+      label: id
+      list: [purchase_order, product, quantity, unit_cost, line_total]
+      sort: id
+      filters:
+        - { field: product, type: select }
+
+  # ---------------------------------------------------------------
+  # Floor and upkeep
+  # ---------------------------------------------------------------
+
+  reservations:
+    page: calendar
+    calendar:
+      date_field: starts_at
+      title: customer
+      color_field: status
+    columns:
+      starts_at:  { type: datetime, required: true }
+      party_size: { type: int, default: 2, min: 1 }
+      status:     { type: enum, values: [pending, confirmed, seated, no_show, cancelled], default: pending, required: true }
+      note:       { type: text }
+    relations:
+      customer:     { type: belongs_to, table: customers }
+      dining_table: { type: belongs_to, table: dining_tables }
+    ui:
+      icon: calendar-event
+      color: orange
+      label: id
+      form: [customer, starts_at, party_size, dining_table, status]
+      list: [starts_at, customer, party_size, dining_table, status, note]
+      search: [note]
+      sort: starts_at
+      filters:
+        - { field: status,    type: select }
+        - { field: starts_at, type: date_range }
+        - { field: customer,  type: select }
+
+  maintenance:
+    page: board
+    board:
+      column_field: stage
+      card:
+        title: subject
+        subtitle: reported_by
+        badge: priority
+        meta: [created_at]
+      order: created_at
+    workflow:
+      field: stage
+      transitions:
+        - { from: reported, to: triage, label: "Start triage", icon: search }
+        - { from: triage, to: in_progress, label: "Take it", icon: tools,
+            guard: "priority != 'low'",
+            error: "Low-priority jobs are not worked directly - raise the priority first" }
+        - { from: in_progress, to: waiting_parts, label: "Wait on parts", icon: hourglass }
+        - { from: waiting_parts, to: in_progress, label: "Parts arrived", icon: tools }
+        - { from: in_progress, to: done, label: "Fixed", icon: circle-check, color: green }
+        - { from: "*", to: cancelled, label: "Cancel", icon: circle-x,
+            color: red, roles: [admin, manager], confirm: true }
+    columns:
+      subject:  { type: string, required: true }
+      details:  { type: text }
+      stage:    { type: enum, values: [reported, triage, in_progress, waiting_parts, done, cancelled], default: reported, required: true }
+      priority: { type: enum, values: [low, normal, high, urgent], default: normal, required: true }
+      cost:     { type: decimal, default: 0, min: 0 }
+    relations:
+      reported_by: { type: belongs_to, table: users }
+      supplier:    { type: belongs_to, table: suppliers }
+    actions:
+      on_create:
+        - when: "new.priority == 'urgent'"
+          do: notify
+          to: { role: admin }
+          level: critical
+          title: "concat('Urgent: ', new.subject)"
+          link: maintenance
+          link_id: "new.id"
+    ui:
+      icon: tools
+      color: red
+      label: subject
+      list: [subject, stage, priority, reported_by, cost, created_at]
+      search: [subject, details]
+      sort: created_at
+      filters:
+        - { field: stage,      type: select }
+        - { field: priority,   type: select }
+        - { field: created_at, type: date_range }
+
+  expenses:
+    duplicate: true
+    columns:
+      description: { type: string, required: true }
+      amount:      { type: decimal, required: true, min: 0 }
+      category:    { type: enum, values: [rent, utilities, supplies, wages, other], default: other, required: true }
+      date:        { type: date, required: true, default: today }
+      receipt:     { type: file, accept: [pdf, png, jpg], max_size: 4MB }
+    relations:
+      supplier: { type: belongs_to, table: suppliers }
+    actions:
+      on_create:
+        - when: "new.category == 'rent'"
+          do: post
+          memo: "concat('Rent: ', new.description)"
+          lines:
+            - { account: "5100", debit:  "new.amount" }
+            - { account: "1000", credit: "new.amount" }
+
+        - when: "new.category == 'utilities'"
+          do: post
+          memo: "concat('Utilities: ', new.description)"
+          lines:
+            - { account: "5200", debit:  "new.amount" }
+            - { account: "1000", credit: "new.amount" }
+
+        - when: "new.category == 'wages'"
+          do: post
+          memo: "concat('Wages: ', new.description)"
+          lines:
+            - { account: "5300", debit:  "new.amount" }
+            - { account: "1000", credit: "new.amount" }
+
+        - when: "new.category == 'supplies' || new.category == 'other'"
+          do: post
+          memo: "concat('Expense: ', new.description)"
+          lines:
+            - { account: "5400", debit:  "new.amount" }
+            - { account: "1000", credit: "new.amount" }
+    ui:
+      icon: cash
+      color: orange
+      label: description
+      list: [date, description, amount, category, supplier, receipt]
+      search: [description]
+      sort: date
+      filters:
+        - { field: category, type: select }
+        - { field: supplier, type: select }
+        - { field: date,     type: date_range }
+        - { field: amount,   type: range }

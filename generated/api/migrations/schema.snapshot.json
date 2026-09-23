@@ -1,0 +1,337 @@
+{
+  "format": 1,
+  "tables": [
+    {
+      "name": "users",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "username TEXT NOT NULL UNIQUE",
+        "password TEXT NOT NULL",
+        "name TEXT",
+        "role_id INTEGER REFERENCES roles(id)",
+        "active INTEGER NOT NULL DEFAULT 1",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "roles",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "name TEXT NOT NULL UNIQUE",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "role_permissions",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "role_id INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE",
+        "table_name TEXT NOT NULL",
+        "can_create TEXT NOT NULL DEFAULT 'false' CHECK(can_create IN ('true', 'false'))",
+        "can_read TEXT NOT NULL DEFAULT 'false' CHECK(can_read IN ('true', 'false', 'own', 'scope'))",
+        "can_update TEXT NOT NULL DEFAULT 'false' CHECK(can_update IN ('true', 'false', 'own', 'scope'))",
+        "can_delete TEXT NOT NULL DEFAULT 'false' CHECK(can_delete IN ('true', 'false', 'own', 'scope'))",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "UNIQUE (role_id, table_name)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "sequences",
+      "lines": [
+        "key TEXT NOT NULL",
+        "period TEXT NOT NULL",
+        "value INTEGER NOT NULL DEFAULT 0",
+        "PRIMARY KEY (key, period)"
+      ],
+      "without_rowid": true
+    },
+    {
+      "name": "audit_log",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "table_name TEXT NOT NULL",
+        "row_id INTEGER NOT NULL",
+        "event TEXT NOT NULL CHECK(event IN ('create', 'update', 'delete'))",
+        "user_id INTEGER",
+        "actor TEXT",
+        "changes TEXT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ]
+    },
+    {
+      "name": "accounts",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "code TEXT NOT NULL UNIQUE",
+        "name TEXT NOT NULL",
+        "type TEXT NOT NULL CHECK(type IN ('asset', 'liability', 'equity', 'revenue', 'expense'))",
+        "parent_code TEXT REFERENCES accounts(code)",
+        "active INTEGER NOT NULL DEFAULT 1",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "journal_entries",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "entry_date TEXT NOT NULL",
+        "memo TEXT",
+        "source_table TEXT",
+        "source_id INTEGER",
+        "reverses_id INTEGER REFERENCES journal_entries(id)",
+        "created_by INTEGER",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ]
+    },
+    {
+      "name": "journal_lines",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "entry_id INTEGER NOT NULL REFERENCES journal_entries(id)",
+        "account_code TEXT NOT NULL REFERENCES accounts(code)",
+        "debit REAL NOT NULL DEFAULT 0 CHECK(debit \u003e= 0)",
+        "credit REAL NOT NULL DEFAULT 0 CHECK(credit \u003e= 0)",
+        "memo TEXT",
+        "CHECK((debit = 0) \u003c\u003e (credit = 0))"
+      ]
+    },
+    {
+      "name": "notifications",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "title TEXT NOT NULL",
+        "body TEXT",
+        "level TEXT NOT NULL DEFAULT 'info' CHECK(level IN ('info', 'warning', 'critical'))",
+        "link_table TEXT",
+        "link_id INTEGER",
+        "user_id INTEGER REFERENCES users(id)",
+        "role TEXT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "CHECK((user_id IS NULL) \u003c\u003e (role IS NULL))"
+      ]
+    },
+    {
+      "name": "notifications_reads",
+      "lines": [
+        "notification_id INTEGER NOT NULL REFERENCES notifications(id)",
+        "user_id INTEGER NOT NULL REFERENCES users(id)",
+        "read_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "PRIMARY KEY (notification_id, user_id)"
+      ],
+      "without_rowid": true
+    },
+    {
+      "name": "settings",
+      "lines": [
+        "id INTEGER PRIMARY KEY CHECK (id = 1)",
+        "app_name TEXT DEFAULT 'Herat Cafe'",
+        "logo TEXT",
+        "address TEXT DEFAULT 'Chowk-e-Gulha, Herat'",
+        "phone TEXT DEFAULT '+93 700 000 000'",
+        "currency TEXT DEFAULT 'AFN'",
+        "low_stock_threshold INTEGER CHECK(low_stock_threshold \u003e= 0) DEFAULT 5",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "categories",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "name TEXT NOT NULL UNIQUE",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "customers",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "address TEXT",
+        "credit REAL CHECK(credit \u003e= 0) DEFAULT 0",
+        "email TEXT",
+        "loyalty_points INTEGER CHECK(loyalty_points \u003e= 0) DEFAULT 0",
+        "name TEXT NOT NULL",
+        "phone TEXT UNIQUE",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "deleted_at TEXT"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "dining_tables",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "area TEXT CHECK(area IN ('inside', 'window', 'terrace')) NOT NULL DEFAULT 'inside'",
+        "name TEXT NOT NULL UNIQUE",
+        "seats INTEGER CHECK(seats \u003e= 1) NOT NULL DEFAULT 4",
+        "status TEXT CHECK(status IN ('free', 'occupied', 'waiting_to_pay', 'reserved')) NOT NULL DEFAULT 'free'",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "expenses",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "amount REAL CHECK(amount \u003e= 0) NOT NULL",
+        "category TEXT CHECK(category IN ('rent', 'utilities', 'supplies', 'wages', 'other')) NOT NULL DEFAULT 'other'",
+        "date TEXT NOT NULL",
+        "description TEXT NOT NULL",
+        "receipt TEXT",
+        "supplier_id INTEGER REFERENCES suppliers(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "maintenance",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "cost REAL CHECK(cost \u003e= 0) DEFAULT 0",
+        "details TEXT",
+        "priority TEXT CHECK(priority IN ('low', 'normal', 'high', 'urgent')) NOT NULL DEFAULT 'normal'",
+        "stage TEXT CHECK(stage IN ('reported', 'triage', 'in_progress', 'waiting_parts', 'done', 'cancelled')) NOT NULL DEFAULT 'reported'",
+        "subject TEXT NOT NULL",
+        "reported_by_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
+        "supplier_id INTEGER REFERENCES suppliers(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "order_items",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "price REAL CHECK(price \u003e= 0) NOT NULL",
+        "quantity INTEGER CHECK(quantity \u003e= 1) NOT NULL",
+        "order_id INTEGER REFERENCES orders(id) ON DELETE RESTRICT",
+        "product_id INTEGER REFERENCES products(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "orders",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "discount_percent REAL CHECK(discount_percent BETWEEN 0 AND 100) DEFAULT 0",
+        "note TEXT",
+        "payment_method TEXT CHECK(payment_method IN ('cash', 'card', 'mobile')) NOT NULL DEFAULT 'cash'",
+        "receipt_no TEXT NOT NULL UNIQUE",
+        "service TEXT CHECK(service IN ('dine_in', 'takeaway')) NOT NULL DEFAULT 'dine_in'",
+        "status TEXT CHECK(status IN ('paid', 'refunded', 'void')) NOT NULL DEFAULT 'paid'",
+        "customer_id INTEGER REFERENCES customers(id) ON DELETE RESTRICT",
+        "dining_table_id INTEGER REFERENCES dining_tables(id) ON DELETE RESTRICT",
+        "served_by_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "deleted_at TEXT"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "products",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "available INTEGER DEFAULT 1",
+        "cost REAL CHECK(cost \u003e= 0) DEFAULT 0",
+        "description TEXT",
+        "name TEXT NOT NULL",
+        "photo TEXT",
+        "price REAL CHECK(price \u003e= 0) NOT NULL",
+        "stock INTEGER CHECK(stock \u003e= 0) DEFAULT 0",
+        "category_id INTEGER REFERENCES categories(id) ON DELETE RESTRICT",
+        "supplier_id INTEGER REFERENCES suppliers(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "purchase_lines",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "quantity INTEGER CHECK(quantity \u003e= 1) NOT NULL",
+        "unit_cost REAL CHECK(unit_cost \u003e= 0) NOT NULL",
+        "product_id INTEGER REFERENCES products(id) ON DELETE RESTRICT",
+        "purchase_order_id INTEGER REFERENCES purchase_orders(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "purchase_orders",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "expected_on TEXT",
+        "note TEXT",
+        "po_no TEXT NOT NULL UNIQUE",
+        "status TEXT CHECK(status IN ('draft', 'ordered', 'received', 'cancelled')) NOT NULL DEFAULT 'draft'",
+        "supplier_id INTEGER REFERENCES suppliers(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "reservations",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "note TEXT",
+        "party_size INTEGER CHECK(party_size \u003e= 1) DEFAULT 2",
+        "starts_at TEXT NOT NULL",
+        "status TEXT CHECK(status IN ('pending', 'confirmed', 'seated', 'no_show', 'cancelled')) NOT NULL DEFAULT 'pending'",
+        "customer_id INTEGER REFERENCES customers(id) ON DELETE RESTRICT",
+        "dining_table_id INTEGER REFERENCES dining_tables(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "shifts",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "ends_at TEXT NOT NULL",
+        "note TEXT",
+        "starts_at TEXT NOT NULL",
+        "station TEXT CHECK(station IN ('counter', 'floor', 'kitchen')) NOT NULL DEFAULT 'counter'",
+        "staff_id INTEGER REFERENCES users(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "suppliers",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "contact TEXT",
+        "email TEXT",
+        "name TEXT NOT NULL UNIQUE",
+        "notes TEXT",
+        "phone TEXT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    }
+  ]
+}
