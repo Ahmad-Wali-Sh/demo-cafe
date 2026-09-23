@@ -16,6 +16,8 @@
 // application's own brand colour - which is why most charts here look
 // like the app they are in.
 
+import { chartChrome } from './theme.js';
+
 export const SERIES_LIGHT = [
   '#2a78d6', // blue
   '#eb6834', // orange
@@ -41,8 +43,9 @@ export const SERIES_DARK = [
 ];
 
 // Chart chrome. Recessive by design: the grid and axes are there to be
-// read past, not looked at.
-export const CHROME = {
+// read past, not looked at. A look drawn in its own neutrals brings its
+// own, so a grid line on a slate page is slate rather than warm gray.
+const DEFAULT_CHROME = {
   light: {
     grid: '#e1e0d9',
     axis: '#c3c2b7',
@@ -58,6 +61,8 @@ export const CHROME = {
     tooltipBorder: 'rgba(255,255,255,0.10)',
   },
 };
+
+export const CHROME = chartChrome ?? DEFAULT_CHROME;
 
 // seriesColors returns the colours for n series in the current scheme.
 //

@@ -22,10 +22,10 @@ const KEY = 'prefs';
 // formatter that has no branch for it.
 export const DIGIT_STYLES = ['latin', 'native'];
 export const DATE_STYLES = ['short', 'long', 'iso'];
-// The look: a style preset and an accent colour, each from the closed set
-// the schema's own ui.style and ui.color are validated against.
-export const STYLES = ["classic", "soft", "compact", "elevated", "editorial", "modern", "minimal"];
-export const ACCENTS = ["brand", "gray", "red", "pink", "grape", "violet", "indigo", "blue", "cyan", "teal", "green", "lime", "yellow", "orange"];
+// The look: one of the whole themes theme.js carries, the schema's own
+// first. A stored style or accent from before looks is ignored rather
+// than migrated - a look moves every one of those at once.
+export const THEMES = ["brand", "clarity", "ocean", "forest", "sunset", "graphite", "midnight", "aurora", "royal"];
 export const CALENDARS = ['jalali', 'gregorian'];
 
 const DEFAULTS = {
@@ -41,8 +41,7 @@ const DEFAULTS = {
   // what you want when the value is going to be read next to the
   // database.
   dateStyle: 'short',
-  style: "soft",
-  accent: 'brand',
+  theme: "brand",
   // Which calendar dates are WRITTEN in. Never which calendar they are
   // stored in - that is ISO Gregorian, always, and nothing here can
   // change it. The schema chose this starting value; the reader can
@@ -60,8 +59,7 @@ function read() {
       digits: DIGIT_STYLES.includes(parsed.digits) ? parsed.digits : DEFAULTS.digits,
       digitsChosen: parsed.digitsChosen === true,
       dateStyle: DATE_STYLES.includes(parsed.dateStyle) ? parsed.dateStyle : DEFAULTS.dateStyle,
-      style: STYLES.includes(parsed.style) ? parsed.style : DEFAULTS.style,
-      accent: ACCENTS.includes(parsed.accent) ? parsed.accent : DEFAULTS.accent,
+      theme: THEMES.includes(parsed.theme) ? parsed.theme : DEFAULTS.theme,
       calendar: CALENDARS.includes(parsed.calendar) ? parsed.calendar : DEFAULTS.calendar,
     };
   } catch {

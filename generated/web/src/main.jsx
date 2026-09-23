@@ -14,7 +14,7 @@ import './fonts.js';
 import './app.css';
 import App from './App.jsx';
 import { LanguageProvider, useLanguage } from './i18n.jsx';
-import { theme, colorScheme } from './theme.js';
+import { theme, colorScheme, cssVariablesResolver } from './theme.js';
 import { AuthProvider } from './auth/AuthContext.jsx';
 
 const queryClient = new QueryClient();
@@ -30,7 +30,7 @@ function Themed({ children }) {
     // way. Changing the writing direction of a whole application is rare
     // enough that a remount is the honest way to do it.
     <DirectionProvider key={dir} initialDirection={dir} detectDirection={false}>
-      <MantineProvider theme={theme} defaultColorScheme={colorScheme}>
+      <MantineProvider theme={theme} defaultColorScheme={colorScheme} cssVariablesResolver={cssVariablesResolver}>
         <Notifications position="top-right" />
         {children}
       </MantineProvider>

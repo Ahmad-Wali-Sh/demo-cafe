@@ -11,18 +11,22 @@
 // at a glance, whether the room is dark. Storing the second kind
 // centrally would mean one person's choice changing what everyone else
 // sees.
-import { Card, ColorSwatch, Group, Radio, SegmentedControl, Select, Stack, Text } from '@mantine/core';
+import { Card, Group, Radio, SegmentedControl, Select, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
 import SectionHeading from './SectionHeading.jsx';
 import { formatDate, formatDateTime, formatDecimal } from '../../format.js';
-import { styleTokens } from '../../theme.js';
+import { IconCheck } from '@tabler/icons-react';
+import { LOOKS, styleTokens } from '../../theme.js';
 import { LANGUAGES, useLanguage, useT } from '../../i18n.jsx';
-import { ACCENTS, CALENDARS, DATE_STYLES, DIGIT_STYLES, STYLES, setPref, usePrefs } from '../../prefs.js';
+import { CALENDARS, DATE_STYLES, DIGIT_STYLES, setPref, usePrefs } from '../../prefs.js';
 
 // The look is read once, when the application loads, because every page
-// is drawn from it - so a change reloads rather than half-applying.
-function setLook(key, value) {
-  setPref(key, value);
+// is drawn from it - so a change reloads rather than half-applying. It
+// also moves to the colour scheme the look was designed first for; the
+// toggle above still flips it afterwards.
+function pickLook(look, setColorScheme) {
+  setPref('theme', look.name);
+  setColorScheme(look.mode);
   window.location.reload();
 }
 
@@ -75,35 +79,21 @@ export default function Preferences() {
         <Text size="xs" c="dimmed" mt="xs">
           {t('ui.currently_showing', 'Currently showing')}: {computed}
         </Text>
-        <Group gap="lg" mt="md" align="flex-end">
-          <Select
-            w={220}
-            label={t('ui.theme_style', 'Style')}
-            data={STYLES.map((s) => ({ value: s, label: t(`ui.style_${s}`, s) }))}
-            value={prefs.style}
-            onChange={(v) => v && setLook('style', v)}
-            allowDeselect={false}
-          />
-          <Stack gap={4}>
-            <Text size="sm" fw={500}>
-              {t('ui.theme_accent', 'Accent colour')}
-            </Text>
-            <Group gap={6}>
-              {ACCENTS.map((c) => (
-                <ColorSwatch
-                  key={c}
-                  component="button"
-                  type="button"
-                  color={`var(--mantine-color-${c}-filled)`}
-                  size={26}
-                  onClick={() => setLook('accent', c)}
-                  style={{ cursor: 'pointer', outline: prefs.accent === c ? '2px solid var(--mantine-color-text)' : 'none', outlineOffset: 2 }}
-                  aria-label={c}
-                />
-              ))}
-            </Group>
-          </Stack>
-        </Group>
+        <Text size="sm" fw={500} mt="lg" mb={6}>
+          {t('ui.theme', 'Theme')}
+        </Text>
+        <SimpleGrid cols={{ base: 2, xs: 3, md: 4 }} spacing="sm">
+          {LOOKS.map((look) => (
+            <ThemeTile
+              key={look.name}
+              look={look}
+              selected={prefs.theme === look.name}
+              label={t(`ui.theme_${look.name}`, look.name)}
+              hint={look.mode === 'dark' ? t('ui.theme_dark_first', 'Dark first') : t('ui.theme_light_first', 'Light first')}
+              onPick={() => pickLook(look, setColorScheme)}
+            />
+          ))}
+        </SimpleGrid>
       </Card>
 
       <Card {...styleTokens.surface}>
@@ -184,6 +174,51 @@ export default function Preferences() {
         </Stack>
       </Card>
     </Stack>
+  );
+}
+
+// A thumbnail of a look, painted from the flat colours the generator
+// resolved for it rather than by mounting a second Mantine theme: a
+// gallery of eight live themes would be eight providers for a picture.
+function ThemeTile({ look, selected, label, hint, onPick }) {
+  const v = look.preview;
+  return (
+    <UnstyledButton className="theme-tile" data-selected={selected || undefined} aria-pressed={selected} onClick={onPick}>
+      <div className="theme-thumb" style={{ background: v.canvas }} aria-hidden>
+        <div className="theme-thumb-nav" style={{ background: v.nav, borderColor: v.border }}>
+          <i style={{ background: v.primary }} />
+          <i style={{ background: v.dimmed }} />
+          <i style={{ background: v.dimmed }} />
+          <i style={{ background: v.dimmed }} />
+        </div>
+        <div className="theme-thumb-main">
+          <div className="theme-thumb-row">
+            <b style={{ background: v.surface, borderColor: v.border }}>
+              <i style={{ background: v.text }} />
+            </b>
+            <b style={{ background: v.surface, borderColor: v.border }}>
+              <i style={{ background: v.text }} />
+            </b>
+          </div>
+          <b className="theme-thumb-chart" style={{ background: v.surface, borderColor: v.border }}>
+            {[70, 45, 90, 60, 35].map((h, i) => (
+              <i key={i} style={{ height: `${h}%`, background: i === 2 ? v.accent : v.primary }} />
+            ))}
+          </b>
+        </div>
+      </div>
+      <Group justify="space-between" wrap="nowrap" gap={4} mt={6}>
+        <div>
+          <Text size="sm" fw={600} lh={1.3}>
+            {label}
+          </Text>
+          <Text size="xs" c="dimmed" lh={1.3}>
+            {hint}
+          </Text>
+        </div>
+        {selected && <IconCheck size={18} color="var(--mantine-color-brand-filled)" aria-hidden />}
+      </Group>
+    </UnstyledButton>
   );
 }
 

@@ -3,10 +3,10 @@
 //
 // Two exports, two jobs:
 //
-//   theme        - the Mantine theme. Colors from app.yaml's theme:
-//                  block, plus component defaultProps from ui.style, so
-//                  the style preset applies to every control without any
-//                  page having to know which preset is active.
+//   theme        - the Mantine theme. Colors from the active look (see
+//                  LOOKS), plus component defaultProps from its style
+//                  preset, so the preset applies to every control
+//                  without any page having to know which one is active.
 //   styleTokens  - the handful of decisions defaultProps cannot express:
 //                  page chrome, nav shape, table density, layout
 //                  dimensions. Pages spread these onto primitives rather
@@ -15,40 +15,194 @@
 import { createTheme } from '@mantine/core';
 import { getPrefs } from './prefs.js';
 
-// Every style preset. The schema chose "soft"; each reader
-// may choose another in Settings > Preferences, and it applies on the next
-// load - the whole application is drawn from one of these objects, so
-// switching is a reload rather than a re-render of every page.
-const PRESETS = {
-  classic: { name: "classic", radius: "md", pageBackground: "var(--mantine-color-default-hover)", contentMaxWidth: 0, surfaceWithBorder: true, surfaceShadow: "none", surfacePadding: "md", surfaceRadius: "sm", surfaceHoverLift: false, tableWithBorder: true, tableWithColumns: false, tableStriped: true, tableVerticalPad: "sm", tableHighlightRow: true, tableHead: "quiet", navActive: "tint", navIconTile: true, navSectionLabels: true, header: "bordered", pageHeader: "tile", statCard: "bordered", controlSize: "sm", actionIconSize: "sm", buttonRadius: "sm", headerHeight: 60, navbarWidth: 260, navItemGap: "2px", contentPad: "lg", fontSize: 14, h1: 28, h2: 22, h3: 18, h4: 15, headingWeight: "650", headingSpacing: "-0.01em", headingFont: "", lineHeight: "1.55" },
-  soft: { name: "soft", radius: "lg", pageBackground: "var(--mantine-color-body)", contentMaxWidth: 0, surfaceWithBorder: false, surfaceShadow: "sm", surfacePadding: "lg", surfaceRadius: "lg", surfaceHoverLift: true, tableWithBorder: false, tableWithColumns: false, tableStriped: false, tableVerticalPad: "md", tableHighlightRow: true, tableHead: "quiet", navActive: "pill", navIconTile: true, navSectionLabels: true, header: "blur", pageHeader: "tile", statCard: "elevated", controlSize: "md", actionIconSize: "md", buttonRadius: "lg", headerHeight: 68, navbarWidth: 272, navItemGap: "4px", contentPad: "xl", fontSize: 15, h1: 30, h2: 23, h3: 19, h4: 17, headingWeight: "600", headingSpacing: "-0.02em", headingFont: "", lineHeight: "1.6" },
-  compact: { name: "compact", radius: "xs", pageBackground: "var(--mantine-color-body)", contentMaxWidth: 0, surfaceWithBorder: false, surfaceShadow: "none", surfacePadding: "xs", surfaceRadius: "xs", surfaceHoverLift: false, tableWithBorder: false, tableWithColumns: false, tableStriped: false, tableVerticalPad: "6px", tableHighlightRow: true, tableHead: "plain", navActive: "bar", navIconTile: false, navSectionLabels: false, header: "bordered", pageHeader: "plain", statCard: "flat", controlSize: "xs", actionIconSize: "sm", buttonRadius: "xs", headerHeight: 46, navbarWidth: 210, navItemGap: "0px", contentPad: "sm", fontSize: 13, h1: 26, h2: 20, h3: 16, h4: 14, headingWeight: "700", headingSpacing: "-0.015em", headingFont: "", lineHeight: "1.45" },
-  elevated: { name: "elevated", radius: "lg", pageBackground: "var(--mantine-color-default-hover)", contentMaxWidth: 0, surfaceWithBorder: false, surfaceShadow: "md", surfacePadding: "lg", surfaceRadius: "lg", surfaceHoverLift: true, tableWithBorder: false, tableWithColumns: false, tableStriped: false, tableVerticalPad: "md", tableHighlightRow: true, tableHead: "tinted", navActive: "pill", navIconTile: true, navSectionLabels: true, header: "solid", pageHeader: "banner", statCard: "gradient", controlSize: "md", actionIconSize: "md", buttonRadius: "md", headerHeight: 64, navbarWidth: 268, navItemGap: "4px", contentPad: "lg", fontSize: 14, h1: 28, h2: 22, h3: 18, h4: 15, headingWeight: "700", headingSpacing: "-0.02em", headingFont: "", lineHeight: "1.55" },
-  editorial: { name: "editorial", radius: "xs", pageBackground: "var(--mantine-color-body)", contentMaxWidth: 1180, surfaceWithBorder: false, surfaceShadow: "none", surfacePadding: "0", surfaceRadius: "xs", surfaceHoverLift: false, tableWithBorder: false, tableWithColumns: false, tableStriped: false, tableVerticalPad: "lg", tableHighlightRow: false, tableHead: "quiet", navActive: "text", navIconTile: false, navSectionLabels: true, header: "plain", pageHeader: "plain", statCard: "flat", controlSize: "md", actionIconSize: "md", buttonRadius: "xs", headerHeight: 72, navbarWidth: 240, navItemGap: "2px", contentPad: "xl", fontSize: 16, h1: 32, h2: 25, h3: 20, h4: 18, headingWeight: "500", headingSpacing: "-0.025em", headingFont: "Vazirmatn, Georgia, 'Iowan Old Style', 'Times New Roman', serif", lineHeight: "1.7" },
-  modern: { name: "modern", radius: "lg", pageBackground: "var(--mantine-color-default-hover)", contentMaxWidth: 0, surfaceWithBorder: true, surfaceShadow: "xs", surfacePadding: "lg", surfaceRadius: "lg", surfaceHoverLift: true, tableWithBorder: false, tableWithColumns: false, tableStriped: false, tableVerticalPad: "sm", tableHighlightRow: true, tableHead: "tinted", navActive: "pill", navIconTile: true, navSectionLabels: true, header: "blur", pageHeader: "plain", statCard: "elevated", controlSize: "sm", actionIconSize: "sm", buttonRadius: "xl", headerHeight: 58, navbarWidth: 250, navItemGap: "2px", contentPad: "lg", fontSize: 14, h1: 28, h2: 22, h3: 18, h4: 15, headingWeight: "650", headingSpacing: "-0.02em", headingFont: "", lineHeight: "1.55" },
-  minimal: { name: "minimal", radius: "sm", pageBackground: "var(--mantine-color-body)", contentMaxWidth: 0, surfaceWithBorder: true, surfaceShadow: "none", surfacePadding: "md", surfaceRadius: "sm", surfaceHoverLift: false, tableWithBorder: false, tableWithColumns: false, tableStriped: false, tableVerticalPad: "xs", tableHighlightRow: true, tableHead: "plain", navActive: "bar", navIconTile: false, navSectionLabels: true, header: "plain", pageHeader: "plain", statCard: "flat", controlSize: "sm", actionIconSize: "sm", buttonRadius: "sm", headerHeight: 52, navbarWidth: 230, navItemGap: "0px", contentPad: "md", fontSize: 14, h1: 28, h2: 22, h3: 18, h4: 15, headingWeight: "600", headingSpacing: "-0.01em", headingFont: "", lineHeight: "1.5" },
-};
+// Every look this application ships, the schema's own first. Each is a
+// whole theme - palette, neutrals, face, surfaces and a style preset -
+// resolved by the generator into plain values. The schema chose
+// "brand"; each reader may choose another in Settings >
+// Preferences, and it applies on the next load: the whole application is
+// drawn from one of these objects, so switching is a reload rather than
+// a re-render of every page.
+export const LOOKS = [
+  {
+    name: "brand",
+    family: "brand",
+    mode: "light",
+    radius: "md",
+    colors: { brand: ["#e7f1f0", "#c3dcda", "#9fc8c5", "#7bb3af", "#579f99", "#338a83", "#0f766e", "#0c645d", "#0a524d", "#08403c"], accent: ["#fef5e6", "#fce6c2", "#fbd89d", "#f9c978", "#f8bb54", "#f6ac2f", "#f59e0b", "#d08609", "#ab6e07", "#865606"] },
+    autoContrast: false,
+    fontFamily: "Inter, Vazirmatn, system-ui, -apple-system, 'Segoe UI', sans-serif",
+    surface: "solid",
+    iconTone: "color",
+    vars: { light: {  }, dark: {  } },
+    chart: null,
+    preview: { canvas: "#ffffff", surface: "#ffffff", border: "#dee2e6", text: "#212529", dimmed: "#868e96", primary: "#0f766e", onPrimary: "#ffffff", accent: "#f8bb54", nav: "#ffffff" },
+    style: { name: "soft", radius: "lg", pageBackground: "var(--mantine-color-body)", contentMaxWidth: 0, surfaceWithBorder: false, surfaceShadow: "sm", surfacePadding: "lg", surfaceRadius: "lg", surfaceHoverLift: true, tableWithBorder: false, tableWithColumns: false, tableStriped: false, tableVerticalPad: "md", tableHighlightRow: true, tableHead: "quiet", navActive: "pill", navIconTile: true, navSectionLabels: true, header: "blur", pageHeader: "tile", statCard: "elevated", controlSize: "md", actionIconSize: "md", buttonRadius: "lg", headerHeight: 68, navbarWidth: 272, navItemGap: "4px", contentPad: "xl", fontSize: 15, h1: 30, h2: 23, h3: 19, h4: 17, headingWeight: "600", headingSpacing: "-0.02em", headingFont: "", lineHeight: "1.6" },
+  },
+  {
+    name: "clarity",
+    family: "clarity",
+    mode: "light",
+    radius: "md",
+    colors: { brand: ["#eef2ff", "#e0e7ff", "#c7d2fe", "#a5b4fc", "#818cf8", "#6366f1", "#4f46e5", "#4338ca", "#3730a3", "#312e81"], accent: ["#f0f9ff", "#e0f2fe", "#bae6fd", "#7dd3fc", "#38bdf8", "#0ea5e9", "#0284c7", "#0369a1", "#075985", "#0c4a6e"], gray: ["#f8fafc", "#f1f5f9", "#e9eef4", "#e2e8f0", "#cbd5e1", "#94a3b8", "#64748b", "#475569", "#334155", "#0f172a"], dark: ["#e2e8f0", "#cbd5e1", "#94a3b8", "#64748b", "#334155", "#283548", "#1e293b", "#0f172a", "#080e20", "#020617"] },
+    primaryShade: { light: 6, dark: 6 },
+    autoContrast: true,
+    fontFamily: "Inter, Vazirmatn, system-ui, -apple-system, 'Segoe UI', sans-serif",
+    surface: "solid",
+    iconTone: "mono",
+    vars: { light: { "--app-canvas": "#f8fafc" }, dark: { "--app-canvas": "#080e20" } },
+    chart: { light: { grid: "#e2e8f0", axis: "#cbd5e1", tickText: "#64748b", tooltipBg: "#ffffff", tooltipBorder: "rgba(15, 23, 42, 0.1)" }, dark: { grid: "#334155", axis: "#334155", tickText: "#94a3b8", tooltipBg: "#1e293b", tooltipBorder: "rgba(255, 255, 255, 0.10)" } },
+    preview: { canvas: "#f8fafc", surface: "#ffffff", border: "#e2e8f0", text: "#0f172a", dimmed: "#64748b", primary: "#4f46e5", onPrimary: "#ffffff", accent: "#38bdf8", nav: "#ffffff" },
+    style: { name: "clarity", radius: "md", pageBackground: "transparent", contentMaxWidth: 0, surfaceWithBorder: true, surfaceShadow: "xs", surfacePadding: "lg", surfaceRadius: "md", surfaceHoverLift: true, tableWithBorder: false, tableWithColumns: false, tableStriped: false, tableVerticalPad: "sm", tableHighlightRow: true, tableHead: "quiet", navActive: "tint", navIconTile: true, navSectionLabels: true, header: "bordered", pageHeader: "plain", statCard: "bordered", controlSize: "sm", actionIconSize: "sm", buttonRadius: "md", headerHeight: 56, navbarWidth: 248, navItemGap: "2px", contentPad: "lg", fontSize: 14, h1: 28, h2: 22, h3: 18, h4: 15, headingWeight: "650", headingSpacing: "-0.015em", headingFont: "", lineHeight: "1.55" },
+  },
+  {
+    name: "ocean",
+    family: "clarity",
+    mode: "light",
+    radius: "md",
+    colors: { brand: ["#f0f9ff", "#e0f2fe", "#bae6fd", "#7dd3fc", "#38bdf8", "#0ea5e9", "#0284c7", "#0369a1", "#075985", "#0c4a6e"], accent: ["#eef2ff", "#e0e7ff", "#c7d2fe", "#a5b4fc", "#818cf8", "#6366f1", "#4f46e5", "#4338ca", "#3730a3", "#312e81"], gray: ["#f8fafc", "#f1f5f9", "#e9eef4", "#e2e8f0", "#cbd5e1", "#94a3b8", "#64748b", "#475569", "#334155", "#0f172a"], dark: ["#e2e8f0", "#cbd5e1", "#94a3b8", "#64748b", "#334155", "#283548", "#1e293b", "#0f172a", "#080e20", "#020617"] },
+    primaryShade: { light: 7, dark: 4 },
+    autoContrast: true,
+    fontFamily: "Inter, Vazirmatn, system-ui, -apple-system, 'Segoe UI', sans-serif",
+    surface: "solid",
+    iconTone: "mono",
+    vars: { light: { "--app-canvas": "#f8fafc" }, dark: { "--app-canvas": "#080e20" } },
+    chart: { light: { grid: "#e2e8f0", axis: "#cbd5e1", tickText: "#64748b", tooltipBg: "#ffffff", tooltipBorder: "rgba(15, 23, 42, 0.1)" }, dark: { grid: "#334155", axis: "#334155", tickText: "#94a3b8", tooltipBg: "#1e293b", tooltipBorder: "rgba(255, 255, 255, 0.10)" } },
+    preview: { canvas: "#f8fafc", surface: "#ffffff", border: "#e2e8f0", text: "#0f172a", dimmed: "#64748b", primary: "#0369a1", onPrimary: "#ffffff", accent: "#818cf8", nav: "#ffffff" },
+    style: { name: "clarity", radius: "md", pageBackground: "transparent", contentMaxWidth: 0, surfaceWithBorder: true, surfaceShadow: "xs", surfacePadding: "lg", surfaceRadius: "md", surfaceHoverLift: true, tableWithBorder: false, tableWithColumns: false, tableStriped: false, tableVerticalPad: "sm", tableHighlightRow: true, tableHead: "quiet", navActive: "tint", navIconTile: true, navSectionLabels: true, header: "bordered", pageHeader: "plain", statCard: "bordered", controlSize: "sm", actionIconSize: "sm", buttonRadius: "md", headerHeight: 56, navbarWidth: 248, navItemGap: "2px", contentPad: "lg", fontSize: 14, h1: 28, h2: 22, h3: 18, h4: 15, headingWeight: "650", headingSpacing: "-0.015em", headingFont: "", lineHeight: "1.55" },
+  },
+  {
+    name: "forest",
+    family: "clarity",
+    mode: "light",
+    radius: "md",
+    colors: { brand: ["#ecfdf5", "#d1fae5", "#a7f3d0", "#6ee7b7", "#34d399", "#10b981", "#059669", "#047857", "#065f46", "#064e3b"], accent: ["#fffbeb", "#fef3c7", "#fde68a", "#fcd34d", "#fbbf24", "#f59e0b", "#d97706", "#b45309", "#92400e", "#78350f"], gray: ["#fafaf9", "#f5f5f4", "#eeedec", "#e7e5e4", "#d6d3d1", "#a8a29e", "#78716c", "#57534e", "#44403c", "#1c1917"], dark: ["#e7e5e4", "#d6d3d1", "#a8a29e", "#78716c", "#44403c", "#363230", "#292524", "#1c1917", "#141110", "#0c0a09"] },
+    primaryShade: { light: 7, dark: 5 },
+    autoContrast: true,
+    fontFamily: "Figtree, Vazirmatn, system-ui, -apple-system, 'Segoe UI', sans-serif",
+    surface: "solid",
+    iconTone: "mono",
+    vars: { light: { "--app-canvas": "#fafaf9" }, dark: { "--app-canvas": "#141110" } },
+    chart: { light: { grid: "#e7e5e4", axis: "#d6d3d1", tickText: "#78716c", tooltipBg: "#ffffff", tooltipBorder: "rgba(28, 25, 23, 0.1)" }, dark: { grid: "#44403c", axis: "#44403c", tickText: "#a8a29e", tooltipBg: "#292524", tooltipBorder: "rgba(255, 255, 255, 0.10)" } },
+    preview: { canvas: "#fafaf9", surface: "#ffffff", border: "#e7e5e4", text: "#1c1917", dimmed: "#78716c", primary: "#047857", onPrimary: "#ffffff", accent: "#fbbf24", nav: "#ffffff" },
+    style: { name: "clarity", radius: "md", pageBackground: "transparent", contentMaxWidth: 0, surfaceWithBorder: true, surfaceShadow: "xs", surfacePadding: "lg", surfaceRadius: "md", surfaceHoverLift: true, tableWithBorder: false, tableWithColumns: false, tableStriped: false, tableVerticalPad: "sm", tableHighlightRow: true, tableHead: "quiet", navActive: "tint", navIconTile: true, navSectionLabels: true, header: "bordered", pageHeader: "plain", statCard: "bordered", controlSize: "sm", actionIconSize: "sm", buttonRadius: "md", headerHeight: 56, navbarWidth: 248, navItemGap: "2px", contentPad: "lg", fontSize: 14, h1: 28, h2: 22, h3: 18, h4: 15, headingWeight: "650", headingSpacing: "-0.015em", headingFont: "", lineHeight: "1.55" },
+  },
+  {
+    name: "sunset",
+    family: "clarity",
+    mode: "light",
+    radius: "md",
+    colors: { brand: ["#fff7ed", "#ffedd5", "#fed7aa", "#fdba74", "#fb923c", "#f97316", "#ea580c", "#c2410c", "#9a3412", "#7c2d12"], accent: ["#fff1f2", "#ffe4e6", "#fecdd3", "#fda4af", "#fb7185", "#f43f5e", "#e11d48", "#be123c", "#9f1239", "#881337"], gray: ["#fafaf9", "#f5f5f4", "#eeedec", "#e7e5e4", "#d6d3d1", "#a8a29e", "#78716c", "#57534e", "#44403c", "#1c1917"], dark: ["#e7e5e4", "#d6d3d1", "#a8a29e", "#78716c", "#44403c", "#363230", "#292524", "#1c1917", "#141110", "#0c0a09"] },
+    primaryShade: { light: 7, dark: 5 },
+    autoContrast: true,
+    fontFamily: "Figtree, Vazirmatn, system-ui, -apple-system, 'Segoe UI', sans-serif",
+    surface: "solid",
+    iconTone: "mono",
+    vars: { light: { "--app-canvas": "#fafaf9" }, dark: { "--app-canvas": "#141110" } },
+    chart: { light: { grid: "#e7e5e4", axis: "#d6d3d1", tickText: "#78716c", tooltipBg: "#ffffff", tooltipBorder: "rgba(28, 25, 23, 0.1)" }, dark: { grid: "#44403c", axis: "#44403c", tickText: "#a8a29e", tooltipBg: "#292524", tooltipBorder: "rgba(255, 255, 255, 0.10)" } },
+    preview: { canvas: "#fafaf9", surface: "#ffffff", border: "#e7e5e4", text: "#1c1917", dimmed: "#78716c", primary: "#c2410c", onPrimary: "#ffffff", accent: "#fb7185", nav: "#ffffff" },
+    style: { name: "clarity", radius: "md", pageBackground: "transparent", contentMaxWidth: 0, surfaceWithBorder: true, surfaceShadow: "xs", surfacePadding: "lg", surfaceRadius: "md", surfaceHoverLift: true, tableWithBorder: false, tableWithColumns: false, tableStriped: false, tableVerticalPad: "sm", tableHighlightRow: true, tableHead: "quiet", navActive: "tint", navIconTile: true, navSectionLabels: true, header: "bordered", pageHeader: "plain", statCard: "bordered", controlSize: "sm", actionIconSize: "sm", buttonRadius: "md", headerHeight: 56, navbarWidth: 248, navItemGap: "2px", contentPad: "lg", fontSize: 14, h1: 28, h2: 22, h3: 18, h4: 15, headingWeight: "650", headingSpacing: "-0.015em", headingFont: "", lineHeight: "1.55" },
+  },
+  {
+    name: "graphite",
+    family: "clarity",
+    mode: "light",
+    radius: "md",
+    colors: { brand: ["#fafafa", "#f4f4f5", "#e4e4e7", "#d4d4d8", "#a1a1aa", "#71717a", "#52525b", "#3f3f46", "#27272a", "#18181b"], accent: ["#f0f9ff", "#e0f2fe", "#bae6fd", "#7dd3fc", "#38bdf8", "#0ea5e9", "#0284c7", "#0369a1", "#075985", "#0c4a6e"], gray: ["#fafafa", "#f4f4f5", "#ececee", "#e4e4e7", "#d4d4d8", "#a1a1aa", "#71717a", "#52525b", "#3f3f46", "#18181b"], dark: ["#e4e4e7", "#d4d4d8", "#a1a1aa", "#71717a", "#3f3f46", "#333338", "#27272a", "#18181b", "#101013", "#09090b"] },
+    primaryShade: { light: 9, dark: 1 },
+    autoContrast: true,
+    fontFamily: "Inter, Vazirmatn, system-ui, -apple-system, 'Segoe UI', sans-serif",
+    surface: "solid",
+    iconTone: "mono",
+    vars: { light: { "--app-canvas": "#fafafa" }, dark: { "--app-canvas": "#101013" } },
+    chart: { light: { grid: "#e4e4e7", axis: "#d4d4d8", tickText: "#71717a", tooltipBg: "#ffffff", tooltipBorder: "rgba(24, 24, 27, 0.1)" }, dark: { grid: "#3f3f46", axis: "#3f3f46", tickText: "#a1a1aa", tooltipBg: "#27272a", tooltipBorder: "rgba(255, 255, 255, 0.10)" } },
+    preview: { canvas: "#fafafa", surface: "#ffffff", border: "#e4e4e7", text: "#18181b", dimmed: "#71717a", primary: "#18181b", onPrimary: "#ffffff", accent: "#38bdf8", nav: "#ffffff" },
+    style: { name: "clarity", radius: "md", pageBackground: "transparent", contentMaxWidth: 0, surfaceWithBorder: true, surfaceShadow: "xs", surfacePadding: "lg", surfaceRadius: "md", surfaceHoverLift: true, tableWithBorder: false, tableWithColumns: false, tableStriped: false, tableVerticalPad: "sm", tableHighlightRow: true, tableHead: "quiet", navActive: "tint", navIconTile: true, navSectionLabels: true, header: "bordered", pageHeader: "plain", statCard: "bordered", controlSize: "sm", actionIconSize: "sm", buttonRadius: "md", headerHeight: 56, navbarWidth: 248, navItemGap: "2px", contentPad: "lg", fontSize: 14, h1: 28, h2: 22, h3: 18, h4: 15, headingWeight: "650", headingSpacing: "-0.015em", headingFont: "", lineHeight: "1.55" },
+  },
+  {
+    name: "midnight",
+    family: "midnight",
+    mode: "dark",
+    radius: "lg",
+    colors: { brand: ["#eef2ff", "#e0e7ff", "#c7d2fe", "#a5b4fc", "#818cf8", "#6366f1", "#4f46e5", "#4338ca", "#3730a3", "#312e81"], accent: ["#f5f3ff", "#ede9fe", "#ddd6fe", "#c4b5fd", "#a78bfa", "#8b5cf6", "#7c3aed", "#6d28d9", "#5b21b6", "#4c1d95"], gray: ["#f8fafc", "#f1f5f9", "#e9eef4", "#e2e8f0", "#cbd5e1", "#94a3b8", "#64748b", "#475569", "#334155", "#0f172a"], dark: ["#e2e8f0", "#cbd5e1", "#94a3b8", "#64748b", "#2a3352", "#1f2744", "#182038", "#0c1226", "#090e1e", "#060913"] },
+    primaryShade: { light: 6, dark: 6 },
+    autoContrast: true,
+    fontFamily: "'Plus Jakarta Sans', Vazirmatn, system-ui, -apple-system, 'Segoe UI', sans-serif",
+    surface: "glass",
+    iconTone: "color",
+    vars: { light: { "--app-canvas": "radial-gradient(60rem 42rem at 100% -8%, rgba(129, 140, 248, 0.34), transparent 62%), radial-gradient(52rem 38rem at -8% 108%, rgba(167, 139, 250, 0.26), transparent 60%), #f3f6ff", "--app-surface": "rgba(255, 255, 255, 0.72)", "--app-surface-border": "rgba(15, 23, 42, 0.08)", "--app-chrome": "rgba(255, 255, 255, 0.66)", "--app-overlay": "rgba(255, 255, 255, 0.94)" }, dark: { "--app-canvas": "radial-gradient(60rem 42rem at 100% -8%, rgba(99, 102, 241, 0.4), transparent 62%), radial-gradient(52rem 38rem at -8% 108%, rgba(139, 92, 246, 0.28), transparent 60%), #090e1e", "--app-surface": "rgba(24, 32, 56, 0.58)", "--app-surface-border": "rgba(255, 255, 255, 0.08)", "--app-chrome": "rgba(12, 18, 38, 0.62)", "--app-overlay": "rgba(24, 32, 56, 0.96)" } },
+    chart: { light: { grid: "#e2e8f0", axis: "#cbd5e1", tickText: "#64748b", tooltipBg: "#ffffff", tooltipBorder: "rgba(15, 23, 42, 0.1)" }, dark: { grid: "rgba(255, 255, 255, 0.07)", axis: "rgba(255, 255, 255, 0.14)", tickText: "#94a3b8", tooltipBg: "#182038", tooltipBorder: "rgba(255, 255, 255, 0.10)" } },
+    preview: { canvas: "radial-gradient(90% 70% at 100% 0%, rgba(99, 102, 241, 0.45), transparent 70%), radial-gradient(80% 60% at 0% 100%, rgba(139, 92, 246, 0.35), transparent 70%), #090e1e", surface: "rgba(24, 32, 56, 0.7)", border: "#2a3352", text: "#e2e8f0", dimmed: "#94a3b8", primary: "#4f46e5", onPrimary: "#ffffff", accent: "#a78bfa", nav: "rgba(12, 18, 38, 0.6)" },
+    style: { name: "midnight", radius: "lg", pageBackground: "transparent", contentMaxWidth: 0, surfaceWithBorder: true, surfaceShadow: "sm", surfacePadding: "lg", surfaceRadius: "lg", surfaceHoverLift: true, tableWithBorder: false, tableWithColumns: false, tableStriped: false, tableVerticalPad: "md", tableHighlightRow: true, tableHead: "quiet", navActive: "pill", navIconTile: true, navSectionLabels: true, header: "blur", pageHeader: "tile", statCard: "gradient", controlSize: "sm", actionIconSize: "sm", buttonRadius: "md", headerHeight: 62, navbarWidth: 256, navItemGap: "4px", contentPad: "xl", fontSize: 14, h1: 28, h2: 22, h3: 18, h4: 15, headingWeight: "700", headingSpacing: "-0.02em", headingFont: "", lineHeight: "1.55" },
+  },
+  {
+    name: "aurora",
+    family: "midnight",
+    mode: "dark",
+    radius: "lg",
+    colors: { brand: ["#ecfdf5", "#d1fae5", "#a7f3d0", "#6ee7b7", "#34d399", "#10b981", "#059669", "#047857", "#065f46", "#064e3b"], accent: ["#ecfeff", "#cffafe", "#a5f3fc", "#67e8f9", "#22d3ee", "#06b6d4", "#0891b2", "#0e7490", "#155e75", "#164e63"], gray: ["#f8fafc", "#f1f5f9", "#e9eef4", "#e2e8f0", "#cbd5e1", "#94a3b8", "#64748b", "#475569", "#334155", "#0f172a"], dark: ["#e2f0ee", "#c5dcd8", "#8fb0ab", "#5f807b", "#1f3a3b", "#183031", "#12282a", "#081a1c", "#061416", "#030c0d"] },
+    primaryShade: { light: 7, dark: 5 },
+    autoContrast: true,
+    fontFamily: "'Plus Jakarta Sans', Vazirmatn, system-ui, -apple-system, 'Segoe UI', sans-serif",
+    surface: "glass",
+    iconTone: "color",
+    vars: { light: { "--app-canvas": "radial-gradient(60rem 42rem at 100% -8%, rgba(52, 211, 153, 0.34), transparent 62%), radial-gradient(52rem 38rem at -8% 108%, rgba(34, 211, 238, 0.26), transparent 60%), #f2fdf8", "--app-surface": "rgba(255, 255, 255, 0.72)", "--app-surface-border": "rgba(15, 23, 42, 0.08)", "--app-chrome": "rgba(255, 255, 255, 0.66)", "--app-overlay": "rgba(255, 255, 255, 0.94)" }, dark: { "--app-canvas": "radial-gradient(60rem 42rem at 100% -8%, rgba(16, 185, 129, 0.4), transparent 62%), radial-gradient(52rem 38rem at -8% 108%, rgba(6, 182, 212, 0.28), transparent 60%), #061416", "--app-surface": "rgba(18, 40, 42, 0.58)", "--app-surface-border": "rgba(255, 255, 255, 0.08)", "--app-chrome": "rgba(8, 26, 28, 0.62)", "--app-overlay": "rgba(18, 40, 42, 0.96)" } },
+    chart: { light: { grid: "#e2e8f0", axis: "#cbd5e1", tickText: "#64748b", tooltipBg: "#ffffff", tooltipBorder: "rgba(15, 23, 42, 0.1)" }, dark: { grid: "rgba(255, 255, 255, 0.07)", axis: "rgba(255, 255, 255, 0.14)", tickText: "#8fb0ab", tooltipBg: "#12282a", tooltipBorder: "rgba(255, 255, 255, 0.10)" } },
+    preview: { canvas: "radial-gradient(90% 70% at 100% 0%, rgba(16, 185, 129, 0.45), transparent 70%), radial-gradient(80% 60% at 0% 100%, rgba(6, 182, 212, 0.35), transparent 70%), #061416", surface: "rgba(18, 40, 42, 0.7)", border: "#1f3a3b", text: "#e2f0ee", dimmed: "#8fb0ab", primary: "#10b981", onPrimary: "#000000", accent: "#22d3ee", nav: "rgba(8, 26, 28, 0.6)" },
+    style: { name: "midnight", radius: "lg", pageBackground: "transparent", contentMaxWidth: 0, surfaceWithBorder: true, surfaceShadow: "sm", surfacePadding: "lg", surfaceRadius: "lg", surfaceHoverLift: true, tableWithBorder: false, tableWithColumns: false, tableStriped: false, tableVerticalPad: "md", tableHighlightRow: true, tableHead: "quiet", navActive: "pill", navIconTile: true, navSectionLabels: true, header: "blur", pageHeader: "tile", statCard: "gradient", controlSize: "sm", actionIconSize: "sm", buttonRadius: "md", headerHeight: 62, navbarWidth: 256, navItemGap: "4px", contentPad: "xl", fontSize: 14, h1: 28, h2: 22, h3: 18, h4: 15, headingWeight: "700", headingSpacing: "-0.02em", headingFont: "", lineHeight: "1.55" },
+  },
+  {
+    name: "royal",
+    family: "midnight",
+    mode: "dark",
+    radius: "lg",
+    colors: { brand: ["#fffbeb", "#fef3c7", "#fde68a", "#fcd34d", "#fbbf24", "#f59e0b", "#d97706", "#b45309", "#92400e", "#78350f"], accent: ["#f5f3ff", "#ede9fe", "#ddd6fe", "#c4b5fd", "#a78bfa", "#8b5cf6", "#7c3aed", "#6d28d9", "#5b21b6", "#4c1d95"], gray: ["#fafafa", "#f4f4f5", "#ececee", "#e4e4e7", "#d4d4d8", "#a1a1aa", "#71717a", "#52525b", "#3f3f46", "#18181b"], dark: ["#ece8f5", "#d6d0e6", "#a79fc0", "#7a7294", "#342b4f", "#2a2242", "#211a36", "#140f24", "#100b1d", "#0a0713"] },
+    primaryShade: { light: 5, dark: 4 },
+    autoContrast: true,
+    fontFamily: "'Plus Jakarta Sans', Vazirmatn, system-ui, -apple-system, 'Segoe UI', sans-serif",
+    surface: "glass",
+    iconTone: "color",
+    vars: { light: { "--app-canvas": "radial-gradient(60rem 42rem at 100% -8%, rgba(251, 191, 36, 0.34), transparent 62%), radial-gradient(52rem 38rem at -8% 108%, rgba(167, 139, 250, 0.26), transparent 60%), #fffcf2", "--app-surface": "rgba(255, 255, 255, 0.72)", "--app-surface-border": "rgba(24, 24, 27, 0.08)", "--app-chrome": "rgba(255, 255, 255, 0.66)", "--app-overlay": "rgba(255, 255, 255, 0.94)" }, dark: { "--app-canvas": "radial-gradient(60rem 42rem at 100% -8%, rgba(245, 158, 11, 0.4), transparent 62%), radial-gradient(52rem 38rem at -8% 108%, rgba(139, 92, 246, 0.28), transparent 60%), #100b1d", "--app-surface": "rgba(33, 26, 54, 0.58)", "--app-surface-border": "rgba(255, 255, 255, 0.08)", "--app-chrome": "rgba(20, 15, 36, 0.62)", "--app-overlay": "rgba(33, 26, 54, 0.96)" } },
+    chart: { light: { grid: "#e4e4e7", axis: "#d4d4d8", tickText: "#71717a", tooltipBg: "#ffffff", tooltipBorder: "rgba(24, 24, 27, 0.1)" }, dark: { grid: "rgba(255, 255, 255, 0.07)", axis: "rgba(255, 255, 255, 0.14)", tickText: "#a79fc0", tooltipBg: "#211a36", tooltipBorder: "rgba(255, 255, 255, 0.10)" } },
+    preview: { canvas: "radial-gradient(90% 70% at 100% 0%, rgba(245, 158, 11, 0.45), transparent 70%), radial-gradient(80% 60% at 0% 100%, rgba(139, 92, 246, 0.35), transparent 70%), #100b1d", surface: "rgba(33, 26, 54, 0.7)", border: "#342b4f", text: "#ece8f5", dimmed: "#a79fc0", primary: "#fbbf24", onPrimary: "#000000", accent: "#a78bfa", nav: "rgba(20, 15, 36, 0.6)" },
+    style: { name: "midnight", radius: "lg", pageBackground: "transparent", contentMaxWidth: 0, surfaceWithBorder: true, surfaceShadow: "sm", surfacePadding: "lg", surfaceRadius: "lg", surfaceHoverLift: true, tableWithBorder: false, tableWithColumns: false, tableStriped: false, tableVerticalPad: "md", tableHighlightRow: true, tableHead: "quiet", navActive: "pill", navIconTile: true, navSectionLabels: true, header: "blur", pageHeader: "tile", statCard: "gradient", controlSize: "sm", actionIconSize: "sm", buttonRadius: "md", headerHeight: 62, navbarWidth: 256, navItemGap: "4px", contentPad: "xl", fontSize: 14, h1: 28, h2: 22, h3: 18, h4: 15, headingWeight: "700", headingSpacing: "-0.02em", headingFont: "", lineHeight: "1.55" },
+  },
+];
 
 const prefs = getPrefs();
-const P = PRESETS[prefs.style] ?? PRESETS["soft"];
-const RADIUS = "md";
+const L = LOOKS.find((l) => l.name === prefs.theme) ?? LOOKS[0];
+const P = L.style;
 
-// The three values app.css cannot take from a component prop.
+// What app.css cannot take from a component prop: three measures, and
+// which surface and icon treatment the look draws with. A data-attribute
+// rather than a class name per look, so app.css keys off what a look
+// does, never off what it is called.
 if (typeof document !== 'undefined') {
-  const root = document.documentElement.style;
-  root.setProperty('--app-heading-spacing', P.headingSpacing);
-  root.setProperty('--app-content-max', P.contentMaxWidth ? `${P.contentMaxWidth}px` : 'none');
-  root.setProperty('--app-header-height', `${P.headerHeight}px`);
+  const root = document.documentElement;
+  root.style.setProperty('--app-heading-spacing', P.headingSpacing);
+  root.style.setProperty('--app-content-max', P.contentMaxWidth ? `${P.contentMaxWidth}px` : 'none');
+  root.style.setProperty('--app-header-height', `${P.headerHeight}px`);
+  root.dataset.surface = L.surface;
+  root.dataset.iconTone = L.iconTone;
+  if (L.vars.light['--app-canvas']) root.dataset.canvas = '';
 }
 
+// The look's canvas, glass and chrome, per colour scheme. Mantine writes
+// these onto the same selector it writes its own scheme variables to,
+// so a toggle between light and dark swaps them with no re-render.
+export function cssVariablesResolver() {
+  return { variables: {}, light: L.vars.light, dark: L.vars.dark };
+}
+
+// Chart grid and axis colours in the look's own neutral, or null for
+// charts.js's defaults.
+export const chartChrome = L.chart;
+
 export const theme = createTheme({
-  // The reader's accent, or the schema's own primary.
-  primaryColor: prefs.accent || 'brand',
-  colors: {
-    brand: ["#e7f1f0", "#c3dcda", "#9fc8c5", "#7bb3af", "#579f99", "#338a83", "#0f766e", "#0c645d", "#0a524d", "#08403c"],
-    accent: ["#fef5e6", "#fce6c2", "#fbd89d", "#f9c978", "#f8bb54", "#f6ac2f", "#f59e0b", "#d08609", "#ab6e07", "#865606"],
-  },
-  defaultRadius: RADIUS,
+  primaryColor: 'brand',
+  colors: L.colors,
+  ...(L.primaryShade ? { primaryShade: L.primaryShade } : {}),
+  autoContrast: L.autoContrast,
+  defaultRadius: L.radius,
   fontSizes: {
     xs: `${P.fontSize - 2}px`,
     sm: `${P.fontSize - 1}px`,
@@ -59,7 +213,7 @@ export const theme = createTheme({
   lineHeights: {
     md: P.lineHeight,
   },
-  fontFamily: "Inter, Vazirmatn, system-ui, -apple-system, 'Segoe UI', sans-serif",
+  ...(L.fontFamily ? { fontFamily: L.fontFamily } : {}),
 
   // A page title should read as one voice across every screen, so the
   // preset sets it once here rather than every template picking a
@@ -133,10 +287,13 @@ export const theme = createTheme({
   },
 });
 
-export const colorScheme = "light";
+// What a first-time visitor sees: the schema's own choice for its own
+// look, or the scheme the reader's chosen look was designed for.
+export const colorScheme = L === LOOKS[0] ? "light" : L.mode;
 
 export const styleTokens = {
   style: P.name,
+  look: L.name,
   nav: "side",
 
   // Spread onto the AppShell.

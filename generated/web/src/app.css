@@ -1469,3 +1469,180 @@ tr[data-inactive] {
   scroll-margin-block-start: 64px;
   scroll-margin-block-end: 120px;
 }
+
+/* ---------------------------------------------------------------------
+   Looks
+   ---------------------------------------------------------------------
+   A look (theme.js LOOKS) reaches this file as data-attributes on the
+   root element and as custom properties Mantine writes per colour
+   scheme. Every rule keys off what a look does - its canvas, its surface,
+   its icon tone - never off its name. The brand look sets none of them,
+   so an app without theme.preset draws exactly as it did. */
+
+/* The canvas is the page behind everything: a neutral wash, or a night
+   lit by two soft glows. Fixed, so the glow stays put while a long list
+   scrolls over it. */
+html[data-canvas] body {
+  background: var(--app-canvas);
+  background-attachment: fixed;
+}
+
+/* Glass: panels are translucent over the canvas, edged by a hairline.
+   The blur is kept to the chrome and the overlays - a header, a sidebar,
+   a menu - and never put on every card: forty blurred POS tiles cost a
+   cheap phone more than they are worth. */
+html[data-surface='glass'] .mantine-Paper-root,
+html[data-surface='glass'] .mantine-Card-root {
+  background-color: var(--app-surface);
+  border-color: var(--app-surface-border);
+}
+
+html[data-surface='glass'] .mantine-AppShell-navbar,
+html[data-surface='glass'] .app-header[data-header='blur'],
+html[data-surface='glass'] .app-header[data-header='bordered'],
+html[data-surface='glass'] .app-header[data-header='plain'] {
+  background-color: var(--app-chrome);
+  border-color: var(--app-surface-border);
+}
+
+html[data-surface='glass'] .mantine-Modal-content,
+html[data-surface='glass'] .mantine-Drawer-content,
+html[data-surface='glass'] .mantine-Popover-dropdown,
+html[data-surface='glass'] .mantine-Menu-dropdown {
+  background-color: var(--app-overlay);
+  border-color: var(--app-surface-border);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  html[data-surface='glass'] .mantine-AppShell-navbar,
+  html[data-surface='glass'] .app-header,
+  html[data-surface='glass'] .mantine-Modal-content,
+  html[data-surface='glass'] .mantine-Drawer-content,
+  html[data-surface='glass'] .mantine-Popover-dropdown,
+  html[data-surface='glass'] .mantine-Menu-dropdown {
+    backdrop-filter: blur(16px) saturate(1.4);
+  }
+}
+
+/* A gradient stat card on glass washes into the glass, not into an
+   opaque body colour that would punch a hole in the canvas. */
+html[data-surface='glass'] .stat-card[data-variant='gradient'] {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--stat-accent, var(--mantine-color-brand-filled)) 24%, transparent) 0%,
+    var(--app-surface) 72%
+  );
+}
+
+/* Mono icons: the nav reads as one calm column, and only the page you
+   are on carries colour. Each table's ui.color still tints its page
+   header, where it identifies rather than decorates. */
+html[data-icon-tone='mono'] .nav-icon-tile {
+  background-color: transparent;
+  color: var(--mantine-color-dimmed);
+}
+
+html[data-icon-tone='mono'] .nav-link[data-active] .nav-icon-tile {
+  background-color: transparent;
+  color: var(--mantine-color-brand-light-color);
+}
+
+html[data-icon-tone='mono'] .nav-link[data-active-style='tint'][data-active],
+html[data-icon-tone='mono'] .nav-link[data-active-style='pill'][data-active] {
+  background-color: var(--mantine-color-brand-light);
+  color: var(--mantine-color-brand-light-color);
+}
+
+/* The theme gallery in Preferences. Each tile is a button at least
+   44px tall; the thumbnail inside is a picture, hidden from readers. */
+.theme-tile {
+  display: block;
+  inline-size: 100%;
+  padding: 6px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  text-align: start;
+  transition: border-color var(--app-transition), box-shadow var(--app-transition);
+}
+
+.theme-tile:hover {
+  border-color: var(--mantine-color-brand-filled);
+}
+
+.theme-tile[data-selected] {
+  border-color: var(--mantine-color-brand-filled);
+  box-shadow: 0 0 0 1px var(--mantine-color-brand-filled);
+}
+
+.theme-thumb {
+  display: flex;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: calc(var(--mantine-radius-md) - 2px);
+}
+
+.theme-thumb i,
+.theme-thumb b {
+  display: block;
+}
+
+.theme-thumb-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  inline-size: 24%;
+  padding: 8px 6px;
+  border-inline-end: 1px solid;
+}
+
+.theme-thumb-nav i {
+  block-size: 4px;
+  border-radius: 2px;
+  opacity: 0.55;
+}
+
+.theme-thumb-nav i:first-child {
+  opacity: 1;
+}
+
+.theme-thumb-main {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px;
+}
+
+.theme-thumb-row {
+  display: flex;
+  gap: 5px;
+}
+
+.theme-thumb-row b {
+  flex: 1;
+  padding: 6px 5px;
+  border: 1px solid;
+  border-radius: 4px;
+}
+
+.theme-thumb-row i {
+  inline-size: 60%;
+  block-size: 5px;
+  border-radius: 2px;
+}
+
+.theme-thumb-chart {
+  display: flex !important;
+  flex: 1;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid;
+  border-radius: 4px;
+}
+
+.theme-thumb-chart i {
+  flex: 1;
+  border-radius: 2px 2px 0 0;
+}
