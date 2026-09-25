@@ -25,6 +25,7 @@ import AccountSettings from './settings/Account.jsx';
 import Preferences from './settings/Preferences.jsx';
 import Guide from './settings/Guide.jsx';
 import Roles from './settings/Roles.jsx';
+import FieldDefaults from './settings/FieldDefaults.jsx';
 import PrintLayouts from './settings/PrintLayouts.jsx';
 import Users from './Users.jsx';
 
@@ -72,6 +73,16 @@ const SECTIONS = [
     description: "What each role may do, per table and per verb.",
     Icon: IconShieldLock,
     Component: Roles,
+    // About every table at once, so it cannot be one table's permission.
+    requiresFullAccess: true,
+  },
+  {
+    path: "defaults",
+    key: "defaults",
+    label: "Defaults",
+    description: "The value each field of each form starts at.",
+    Icon: IconAdjustments,
+    Component: FieldDefaults,
     // About every table at once, so it cannot be one table's permission.
     requiresFullAccess: true,
   },
@@ -165,6 +176,7 @@ export default function Settings() {
             <Route path="preferences" element={<Preferences />} />
             <Route path="guide/*" element={<Guide />} />
             <Route path="roles" element={<Roles />} />
+            <Route path="defaults" element={<FieldDefaults />} />
             <Route path="print" element={<PrintLayouts />} />
             <Route path="users" element={<Users />} />
             {/* An unknown section is a stale bookmark, not an error

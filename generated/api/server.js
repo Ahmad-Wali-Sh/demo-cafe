@@ -28,6 +28,7 @@ const userRoutes = require('./users.js');
 const { router: roleRoutes } = require('./roles.js');
 const { router: notificationRoutes } = require('./notifications.js');
 const printLayoutRoutes = require('./print-layouts.js');
+const fieldDefaultRoutes = require('./field-defaults.js');
 
 const cashBookRouter = require('./routes/cash_book.js');
 const cashBoxesRouter = require('./routes/cash_boxes.js');
@@ -162,6 +163,7 @@ api.use('/users', userRoutes);
 // other, gated on full access because it is about every table at once.
 api.use('/roles', roleRoutes);
 api.use('/print-layouts', printLayoutRoutes);
+api.use('/field-defaults', fieldDefaultRoutes);
 api.use('/notifications', notificationRoutes);
 
 api.use('/cash_book', cashBookRouter);

@@ -60,6 +60,15 @@
       ]
     },
     {
+      "name": "field_defaults",
+      "lines": [
+        "table_name TEXT NOT NULL",
+        "field TEXT NOT NULL",
+        "value TEXT NOT NULL",
+        "PRIMARY KEY (table_name, field)"
+      ]
+    },
+    {
       "name": "audit_log",
       "lines": [
         "id INTEGER PRIMARY KEY AUTOINCREMENT",

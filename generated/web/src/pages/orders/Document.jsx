@@ -41,6 +41,7 @@ import { apiDelete, apiGet, apiPost, apiPut } from '../../api/client.js';
 import { formatDecimal, formatValue } from '../../format.js';
 import { useT } from '../../i18n.jsx';
 import { autoPrint } from '../../autoprint.js';
+import { defaultsFor, useFieldDefaults } from '../../hooks/useFieldDefaults.js';
 import { ManageButton, canManage } from '../../managers.jsx';
 import { styleTokens } from '../../theme.js';
 import PageHeader from '../../components/PageHeader.jsx';
@@ -187,6 +188,9 @@ const LOCKED = ["paid", "refunded", "void"];
 // server; see cleanLine.
 let keySeq = 0;
 const nextLineKey = () => `line-${++keySeq}`;
+// Settings > Defaults for this document's lines, set by the page before
+// the first line is made.
+let lineDefaults = {};
 
 function emptyLine() {
   return {
@@ -196,6 +200,7 @@ function emptyLine() {
     quantity: '',
     price: '',
     product_id: null,
+    ...lineDefaults,
   };
 }
 
@@ -234,8 +239,11 @@ export default function OrdersDocument() {
     queryFn: () => apiGet(`/orders/${id}`),
     enabled: !isNew,
   });
+  const { all: fieldDefaults, loading: loadingDefaults } = useFieldDefaults();
+  lineDefaults = defaultsFor(fieldDefaults, "order_items");
+  const headerDefaults = isNew ? defaultsFor(fieldDefaults, "orders") : null;
 
-  if ((!isNew && isLoading)) {
+  if ((!isNew && isLoading) || (isNew && loadingDefaults)) {
     return (
       <Group justify="center" py="xl">
         <Loader />
@@ -250,13 +258,13 @@ export default function OrdersDocument() {
     );
   }
 
-  return <OrdersDocumentInner key={id} record={data} isNew={isNew} id={id} navigate={navigate} queryClient={queryClient} />;
+  return <OrdersDocumentInner key={id} record={data} isNew={isNew} id={id} navigate={navigate} queryClient={queryClient} headerDefaults={headerDefaults} />;
 }
 
-function OrdersDocumentInner({ record, isNew, id, navigate, queryClient }) {
+function OrdersDocumentInner({ record, isNew, id, navigate, queryClient, headerDefaults }) {
   const t = useT();
   const [header, setHeader] = useState(() =>
-    isNew ? { ...EMPTY_HEADER } : { ...EMPTY_HEADER, ...record }
+    isNew ? { ...EMPTY_HEADER, ...(headerDefaults ?? {}) } : { ...EMPTY_HEADER, ...record }
   );
   const locked = !isNew && LOCKED.includes(String(header.status));
   // Phones stack each line as a card rather than scroll a 700px grid.
@@ -518,7 +526,7 @@ function OrdersDocumentInner({ record, isNew, id, navigate, queryClient }) {
           : t('ui.saved', 'Saved'),
       });
       if (andNew) {
-        setHeader({ ...EMPTY_HEADER });
+        setHeader({ ...EMPTY_HEADER, ...(headerDefaults ?? {}) });
         setLines([emptyLine()]);
         window.scrollTo({ top: 0, behavior: 'smooth' });
         setTimeout(() => focusCell(0, 0), 50);

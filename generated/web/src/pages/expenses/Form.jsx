@@ -35,6 +35,7 @@ import { formatValue } from '../../format.js';
 import { styleTokens } from '../../theme.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import { useT } from '../../i18n.jsx';
+import { defaultsFor, useFieldDefaults } from '../../hooks/useFieldDefaults.js';
 import { ManageButton, canManage } from '../../managers.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 
@@ -165,6 +166,8 @@ export default function ExpensesForm({ id: idProp, onDone, embedded = false } = 
     queryFn: () => apiGet(`/expenses/${id}`),
     enabled: !isNew,
   });
+  // What Settings > Defaults says a new record starts at.
+  const { all: fieldDefaults, loading: loadingDefaults } = useFieldDefaults();
 
   // A new record opened from another one. It is read through that
   // table's own route, so a record this role cannot see cannot be
@@ -196,7 +199,7 @@ export default function ExpensesForm({ id: idProp, onDone, embedded = false } = 
     );
   }
 
-  if ((!isNew && isLoading)) {
+  if ((!isNew && isLoading) || (isNew && loadingDefaults)) {
     return (
       <Group justify="center" py="xl">
         <Loader />
@@ -217,7 +220,7 @@ export default function ExpensesForm({ id: idProp, onDone, embedded = false } = 
       key={`${id}:${searchParams.get('from') ?? ''}`}
       initial={
         isNew
-          ? { ...DEFAULT_VALUES, ...(from ? mapFields(PREFILL[from.table].fields, sourceRow) : {}) }
+          ? { ...DEFAULT_VALUES, ...defaultsFor(fieldDefaults, "expenses"), ...(from ? mapFields(PREFILL[from.table].fields, sourceRow) : {}) }
           : { ...DEFAULT_VALUES, ...data }
       }
       record={data}
