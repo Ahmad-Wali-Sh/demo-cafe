@@ -1,5 +1,5 @@
 {
-  "generator": "v2.9.0",
+  "generator": "v2.10.1",
   "files": [
     ".gitignore",
     "api/.env.example",
@@ -83,6 +83,7 @@
     "web/src/components/PageHeader.jsx",
     "web/src/components/PrintFrame.jsx",
     "web/src/components/ReportChart.jsx",
+    "web/src/components/StatusSteps.jsx",
     "web/src/components/TransitionBar.jsx",
     "web/src/fonts.js",
     "web/src/format.js",

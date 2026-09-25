@@ -37,6 +37,14 @@ export default function TransitionBar({
   // onMoved(to) runs after a successful move, before onDone - the page
   // uses it to print what a move into that state prints.
   onMoved,
+  // primary: the state that is the next step on the record's road. Its
+  // button is filled; the side roads (cancel, unpost) stay light.
+  primary,
+  // start: { to, n } asks the bar to begin that move - confirm or ask
+  // dialog included - as if its button were pressed. "Save & post" saves
+  // and then hands the move here, so it goes through the same checks.
+  // A new n is a new request.
+  start: startRequest,
   size = 'sm',
 }) {
   // `say` rather than `t`: this component maps the transition list with
@@ -58,6 +66,15 @@ export default function TransitionBar({
     if (t.roles && role && !t.roles.includes(role)) return false;
     return true;
   });
+
+  const startedRef = useRef(null);
+  useEffect(() => {
+    if (!startRequest || startedRef.current === startRequest.n) return;
+    startedRef.current = startRequest.n;
+    const transition = available.find((t) => t.to === startRequest.to);
+    if (transition) start(transition);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startRequest?.n]);
 
   if (available.length === 0) return null;
 
@@ -101,7 +118,7 @@ export default function TransitionBar({
           <Button
             key={t.to}
             size={size}
-            variant="light"
+            variant={t.to === primary ? 'filled' : 'light'}
             color={t.color}
             loading={pending === t.to}
             disabled={pending !== null && pending !== t.to}
