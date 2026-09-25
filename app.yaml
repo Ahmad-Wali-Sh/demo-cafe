@@ -2120,10 +2120,10 @@ guide:
           steps:
             - en: "Open **Purchase orders** and press **New**. Choose the **Supplier**."
               fa: "**سفارش‌های خرید** را باز کنید و **جدید** را بزنید. **تأمین‌کننده** را انتخاب کنید."
-            - en: "Add a line per item with the quantity; the unit cost is filled from the item's cost. **Save**."
-              fa: "برای هر قلم یک سطر با تعداد اضافه کنید؛ قیمت واحد از قیمت تمام شده قلم پُر می‌شود. **ذخیره** را بزنید."
-            - en: "Press **Send to supplier**. When the goods arrive, press **Mark received**."
-              fa: "**فرستادن به تأمین‌کننده** را بزنید. وقتی جنس رسید، **جنس رسید** را بزنید."
+            - en: "Add a line per item with the quantity; the unit cost is filled from the item's cost."
+              fa: "برای هر قلم یک سطر با تعداد اضافه کنید؛ قیمت واحد از قیمت تمام شده قلم پُر می‌شود."
+            - en: "Press **Save & Send to supplier** (or **Save draft** to send it later). When the goods arrive, press **Mark received**."
+              fa: "**ذخیره و فرستادن به تأمین‌کننده** را بزنید (یا **ذخیره مسوده** تا بعداً بفرستید). وقتی جنس رسید، **جنس رسید** را بزنید."
           tips:
             - en: "The stock and what you owe the supplier go up as soon as the lines are saved."
               fa: "موجودی و بدهی شما به تأمین‌کننده همان وقتی که سطرها ذخیره می‌شوند زیاد می‌شود."
