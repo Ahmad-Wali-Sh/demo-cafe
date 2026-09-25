@@ -113,6 +113,32 @@ i18n:
     transition.orders.open.paid: { fa: گرفتن پول }
     transition.orders.open.void: { fa: لغو سفارش }
     transition.orders.paid.refunded: { fa: پس دادن پول }
+    transition.dining_tables.free.occupied:           { fa: نشاندن مهمان }
+    transition.dining_tables.reserved.occupied:       { fa: مهمان رسید }
+    transition.dining_tables.free.reserved:           { fa: رزرو کردن }
+    transition.dining_tables.reserved.free:           { fa: آزاد کردن }
+    transition.dining_tables.occupied.waiting_to_pay: { fa: صورت‌حساب خواستند }
+    transition.dining_tables.waiting_to_pay.free:     { fa: پرداخت شد، میز خالی }
+    transition.purchase_orders.draft.ordered:     { fa: فرستادن به تأمین‌کننده }
+    transition.purchase_orders.ordered.received:  { fa: جنس رسید }
+    transition.purchase_orders.draft.cancelled:   { fa: لغو }
+    transition.purchase_orders.ordered.cancelled: { fa: لغو }
+    transition.maintenance.reported.triage:         { fa: شروع بررسی }
+    transition.maintenance.triage.in_progress:      { fa: شروع کار }
+    transition.maintenance.in_progress.waiting_parts: { fa: منتظر پرزه }
+    transition.maintenance.waiting_parts.in_progress: { fa: پرزه رسید }
+    transition.maintenance.in_progress.done:        { fa: درست شد }
+    transition.maintenance.*.cancelled:             { fa: لغو }
+    reservations.status.pending:   { en: Pending, fa: در انتظار }
+    reservations.status.confirmed: { en: Confirmed, fa: تأیید شده }
+    reservations.status.seated:    { en: Seated, fa: نشسته }
+    reservations.status.no_show:   { en: No show, fa: نیامد }
+    reservations.status.cancelled: { en: Cancelled, fa: لغو شده }
+    maintenance.priority.low:      { en: Low, fa: کم }
+    maintenance.priority.normal:   { en: Normal, fa: عادی }
+    maintenance.priority.high:     { en: High, fa: بالا }
+    maintenance.priority.urgent:   { en: Urgent, fa: فوری }
+    maintenance.priority:          { fa: اولویت }
 
     dining_tables.status.free:           { en: Free, fa: خالی }
     dining_tables.status.occupied:       { en: Occupied, fa: اشغال }
@@ -1847,3 +1873,343 @@ tables:
         - { field: supplier,     type: select }
         - { field: cash_box,     type: select }
         - { field: payment_date, type: date_range }
+
+# ---------------------------------------------------------------
+# The user guide: Settings > Guide, and the ? in the header of every
+# page a topic names. One topic per task, a few steps each.
+# ---------------------------------------------------------------
+guide:
+  intro:
+    en: "Short, step-by-step help for the work of the cafe. Press ? at the top of any page for the help about that page."
+    fa: "رهنمای کوتاه و قدم به قدم برای کارهای کافه. در هر صفحه، دکمه ? را در بالای صفحه بزنید تا رهنمای همان صفحه باز شود."
+  sections:
+    - title: { en: Getting started, fa: شروع کار }
+      icon: compass
+      topics:
+        - id: find_your_way
+          title: { en: Find your way around, fa: آشنایی با برنامه }
+          summary: { en: "The menu, search, language and help - the things on every page.", fa: "منو، جستجو، زبان و رهنما - چیزهایی که در هر صفحه هستند." }
+          pages: [dashboard]
+          steps:
+            - en: "The menu on the side lists everything you may open. On a phone, open it with the ☰ button at the top."
+              fa: "منوی کنار صفحه همه بخش‌هایی را که اجازه دارید نشان می‌دهد. در موبایل، آن را با دکمه ☰ در بالا باز کنید."
+            - en: "Press **Ctrl K** (or the search box at the top) to jump to a page or find an order, a customer or a menu item by name."
+              fa: "**Ctrl K** یا جعبه جستجو در بالا را بزنید تا به یک صفحه بروید یا سفارش، مشتری یا قلم منو را با نام پیدا کنید."
+            - en: "Switch between Dari and English with **FA / EN** at the top. The calendar button switches between Solar Hijri and Gregorian dates."
+              fa: "با **FA / EN** در بالا زبان را بین دری و انگلیسی عوض کنید. دکمه تقویم تاریخ‌ها را بین هجری شمسی و میلادی عوض می‌کند."
+            - en: "Press **?** at the top of any page to read how that page works."
+              fa: "در هر صفحه **?** را در بالا بزنید تا طرز کار همان صفحه را بخوانید."
+          tips:
+            - en: "Dark mode, digits and date style are in **Settings › Preferences**. They only change your own screen."
+              fa: "حالت تاریک، نوع اعداد و شکل تاریخ در **تنظیمات › ترجیحات** است و فقط صفحه خود شما را تغییر می‌دهد."
+            - en: "What you can see depends on your role. A waiter, for example, sees no money figures."
+              fa: "آنچه می‌بینید به نقش شما بستگی دارد. مثلاً گارسون مبالغ پول را نمی‌بیند."
+
+    - title: { en: Front of house, fa: سالن }
+      icon: cash-register
+      topics:
+        - id: take_order
+          title: { en: Take an order, fa: گرفتن سفارش }
+          summary: { en: "At the table or for takeaway - the kitchen ticket prints when you send it.", fa: "سر میز یا بیرون‌بر - وقتی سفارش را بفرستید، چِت آشپزخانه چاپ می‌شود." }
+          pages: [orders]
+          steps:
+            - en: "Open **Orders**. The menu is on the left, the cart on the right."
+              fa: "**سفارش‌ها** را باز کنید. منو در یک طرف و سبد در طرف دیگر است."
+            - en: "Under **Service**, choose **Dine in** and pick the **Table**, or choose **Takeaway**."
+              fa: "در **نوع سرویس**، **در سالن** را انتخاب و **میز** را تعیین کنید، یا **بیرون‌بر** را انتخاب کنید."
+            - en: "Tap items to add them. Tap again for one more, or use + and − in the cart. In the search box, **3*** before a name adds three."
+              fa: "روی اقلام بزنید تا اضافه شوند. برای یکی بیشتر دوباره بزنید یا در سبد از + و − استفاده کنید. در جستجو، **3*** پیش از نام سه عدد اضافه می‌کند."
+            - en: "Add a **Customer** or a **Note** for the kitchen if needed."
+              fa: "در صورت نیاز **مشتری** یا **یادداشت** برای آشپزخانه بنویسید."
+            - en: "Press **Send order**. The kitchen ticket prints and the table shows as occupied."
+              fa: "**فرستادن سفارش** را بزنید. چِت آشپزخانه چاپ می‌شود و میز اشغال نشان داده می‌شود."
+          tips:
+            - en: "A greyed-out item is off the menu today or out of stock - it cannot be ordered."
+              fa: "قلمی که کم‌رنگ است امروز در منو نیست یا موجودی ندارد و سفارش داده نمی‌شود."
+            - en: "A takeaway paid on the spot: press **Pay** instead of Send order - it sends and takes the money in one step."
+              fa: "برای بیرون‌بری که همان وقت پول می‌دهد، به جای فرستادن سفارش **پرداخت** را بزنید - فرستادن و گرفتن پول در یک قدم."
+
+        - id: add_to_order
+          title: { en: Add to an order already sent, fa: افزودن به سفارش فرستاده شده }
+          summary: { en: "The table wants one more tea.", fa: "میز یک چای دیگر می‌خواهد." }
+          pages: [orders]
+          steps:
+            - en: "On **Orders**, press **All Orders**. The list opens on **Open orders**."
+              fa: "در **سفارش‌ها**، **همه سفارش‌ها** را بزنید. فهرست روی **سفارش‌های باز** باز می‌شود."
+            - en: "Open the table's order."
+              fa: "سفارش آن میز را باز کنید."
+            - en: "Press **Add line**, pick the item and the quantity, then **Save**."
+              fa: "**افزودن قلم** را بزنید، قلم و تعداد را انتخاب کنید و **ذخیره** را بزنید."
+          tips:
+            - en: "Only an open order can change. Once it is paid it is locked."
+              fa: "فقط سفارش باز تغییر می‌کند. سفارش پرداخت شده قفل است."
+
+        - id: take_payment
+          title: { en: Take payment, fa: گرفتن پول }
+          summary: { en: "Every order that is sent but not paid, in one place.", fa: "همه سفارش‌های فرستاده و پرداخت نشده، در یک جا." }
+          pages: ["pay:orders"]
+          roles: [cashier, manager]
+          steps:
+            - en: "Open **Pay orders**. Orders waiting for payment are shown oldest first; type a table or a customer to find one."
+              fa: "**پرداخت سفارش‌ها** را باز کنید. سفارش‌های منتظر پرداخت، قدیمی‌ترین اول، نشان داده می‌شوند؛ برای پیدا کردن، نام میز یا مشتری را بنویسید."
+            - en: "Press **Pay** on the order."
+              fa: "روی سفارش **پرداخت** را بزنید."
+            - en: "Choose how it was paid: **Cash**, **Card**, **Mobile** or **On account**. The counter drawer is already chosen as the box."
+              fa: "روش پرداخت را انتخاب کنید: **نقد**، **کارت**، **موبایل** یا **نسیه**. دخل پیشخوان از قبل به عنوان صندوق انتخاب شده است."
+            - en: "For cash, type the **Amount tendered** to see the change to give back."
+              fa: "برای نقد، **مبلغ دریافتی** را بنویسید تا **باقی پول** را ببینید."
+            - en: "Press **Take payment**. The receipt prints, the order is locked and the table is free again."
+              fa: "**گرفتن پول** را بزنید. رسید چاپ می‌شود، سفارش قفل می‌شود و میز دوباره خالی می‌شود."
+          tips:
+            - en: "**On account** puts the bill on the customer's tab: the order must have a customer, and it cannot take them over their credit limit."
+              fa: "**نسیه** صورت‌حساب را به حساب مشتری می‌نویسد: سفارش باید مشتری داشته باشد و از سقف نسیه او بیشتر نشود."
+            - en: "The screen refreshes by itself - orders sent by waiters appear without reloading."
+              fa: "این صفحه خودش تازه می‌شود - سفارش‌هایی که گارسون‌ها می‌فرستند بدون تازه کردن صفحه دیده می‌شوند."
+
+        - id: tables_board
+          title: { en: Tables at a glance, fa: میزها با یک نگاه }
+          summary: { en: "Which tables are free, taken, waiting to pay or reserved.", fa: "کدام میزها خالی، اشغال، منتظر پرداخت یا رزرو هستند." }
+          pages: [dining_tables]
+          steps:
+            - en: "Open **Tables**. Each column is a state: Free, Occupied, Waiting to pay, Reserved."
+              fa: "**میزها** را باز کنید. هر ستون یک وضعیت است: خالی، اشغال، منتظر پرداخت، رزرو."
+            - en: "Drag a table to the next column, or open it and use the buttons: **Seat guests**, **Bill requested**, **Paid, clear the table**."
+              fa: "میز را به ستون بعدی بکشید، یا آن را باز کنید و از دکمه‌ها استفاده کنید: **نشاندن مهمان**، **صورت‌حساب خواستند**، **پرداخت شد، میز خالی**."
+          tips:
+            - en: "You rarely need to move tables by hand: sending an order marks the table occupied, and paying frees it."
+              fa: "کمتر لازم است میزها را خودتان جابجا کنید: فرستادن سفارش میز را اشغال و پرداخت آن را خالی می‌کند."
+            - en: "A table cannot jump steps - a free table is seated before it can wait to pay."
+              fa: "میز از وضعیتی به وضعیت دیگر نمی‌پرد - میز خالی اول اشغال می‌شود، بعد منتظر پرداخت."
+
+        - id: reservations
+          title: { en: Book a table, fa: رزرو میز }
+          summary: { en: "Reservations on a calendar.", fa: "رزروها روی تقویم." }
+          pages: [reservations]
+          steps:
+            - en: "Open **Reservations** and press **New** (or click a day on the calendar)."
+              fa: "**رزروها** را باز کنید و **جدید** را بزنید (یا روی یک روز تقویم کلیک کنید)."
+            - en: "Pick the **Customer**, the time, the number of guests and the **Table**, then **Save**."
+              fa: "**مشتری**، وقت، تعداد مهمان‌ها و **میز** را انتخاب کنید و **ذخیره** را بزنید."
+            - en: "When they arrive, set its status to **Seated**; if they do not come, **No show**."
+              fa: "وقتی رسیدند وضعیت را **نشسته** بگذارید؛ اگر نیامدند **نیامد**."
+          tips:
+            - en: "On **Tables**, **Reserve** holds a table, and **Guests arrived** seats them."
+              fa: "در **میزها**، **رزرو کردن** میز را نگه می‌دارد و **مهمان رسید** آنها را می‌نشاند."
+
+        - id: cancel_refund
+          title: { en: Cancel an order or give a refund, fa: لغو سفارش یا پس دادن پول }
+          summary: { en: "For managers: undoing a sale the right way.", fa: "برای مدیران: برگرداندن فروش به شکل درست." }
+          pages: [orders]
+          roles: [manager]
+          steps:
+            - en: "On **Orders**, press **All Orders** and open the order."
+              fa: "در **سفارش‌ها**، **همه سفارش‌ها** را بزنید و سفارش را باز کنید."
+            - en: "Not paid yet: press **Cancel order** and confirm. The table is freed."
+              fa: "اگر هنوز پرداخت نشده: **لغو سفارش** را بزنید و تأیید کنید. میز خالی می‌شود."
+            - en: "Already paid: press **Refund** and confirm. The money leaves the box it came into - or comes off the customer's account if it was on account."
+              fa: "اگر پرداخت شده: **پس دادن پول** را بزنید و تأیید کنید. پول از همان صندوقی که آمده بود بیرون می‌رود - یا اگر نسیه بود از حساب مشتری کم می‌شود."
+          tips:
+            - en: "Paid, refunded and cancelled orders are never edited or deleted - the history stays true."
+              fa: "سفارش‌های پرداخت شده، پس داده شده و لغو شده هیچ‌وقت ویرایش یا حذف نمی‌شوند - تاریخچه درست می‌ماند."
+
+    - title: { en: Money, fa: پول }
+      icon: wallet
+      topics:
+        - id: close_the_day
+          title: { en: Close the day - count the drawer, fa: بستن روز - شمارش دخل }
+          summary: { en: "Count the cash; the difference from the book is the day's over or short.", fa: "پول نقد را بشمارید؛ تفاوت آن با دفتر، اضافه یا کم روز است." }
+          pages: [cash_counts]
+          steps:
+            - en: "Count the cash in the drawer by hand."
+              fa: "پول نقد دخل را با دست بشمارید."
+            - en: "Open **Drawer counts** and press **New**."
+              fa: "**شمارش صندوق** را باز کنید و **جدید** را بزنید."
+            - en: "Choose the **Box** (the counter drawer), type what you **Counted**, and **Save**."
+              fa: "**صندوق** (دخل پیشخوان) را انتخاب کنید، مبلغ **شمرده شده** را بنویسید و **ذخیره** را بزنید."
+            - en: "The count shows what the **Book says** and the **Over / short**. The box now holds exactly what you counted."
+              fa: "شمارش، مبلغ **طبق دفتر** و **اضافه / کم** را نشان می‌دهد. حالا موجودی صندوق همان است که شمردید."
+          tips:
+            - en: "A count is final. If you counted wrong, count again and save a new count."
+              fa: "شمارش قابل تغییر نیست. اگر اشتباه شمردید، دوباره بشمارید و شمارش جدید ذخیره کنید."
+            - en: "Then move the takings to the safe with a **Transfer** (next topic)."
+              fa: "بعد، فروش روز را با **انتقال پول** به گاوصندوق ببرید (موضوع بعدی)."
+
+        - id: transfer_money
+          title: { en: Move money between boxes, fa: انتقال پول بین صندوق‌ها }
+          summary: { en: "The evening takings into the safe, or a float back to the drawer.", fa: "فروش شب به گاوصندوق، یا پول خُرد دوباره به دخل." }
+          pages: [cash_transfers]
+          steps:
+            - en: "Open **Transfers** and press **New**."
+              fa: "**انتقال پول** را باز کنید و **جدید** را بزنید."
+            - en: "Choose **From** (the drawer) and **To** (the safe), type the amount, and **Save**."
+              fa: "**از صندوق** (دخل) و **به صندوق** (گاوصندوق) را انتخاب کنید، مبلغ را بنویسید و **ذخیره** را بزنید."
+          tips:
+            - en: "Both boxes' books show the transfer, so their balances stay right."
+              fa: "انتقال در دفتر هر دو صندوق نوشته می‌شود و موجودی هر دو درست می‌ماند."
+
+        - id: record_expense
+          title: { en: Pay an expense, fa: ثبت هزینه }
+          summary: { en: "Rent, bills, supplies or wages paid from a box.", fa: "کرایه، بل‌ها، لوازم یا معاش که از صندوق پرداخت می‌شود." }
+          pages: [expenses]
+          steps:
+            - en: "Open **Expenses** and press **New**."
+              fa: "**هزینه‌ها** را باز کنید و **جدید** را بزنید."
+            - en: "Write what it was for, the **Amount**, the **Category**, and which box it was **Paid from**."
+              fa: "شرح، **مبلغ**، **دسته** و صندوقی را که از آن **پرداخت** شد بنویسید."
+            - en: "Attach a photo of the **Receipt** if you have one, then **Save**."
+              fa: "اگر رسید دارید، عکس **رسید** را ضمیمه کنید و **ذخیره** را بزنید."
+          tips:
+            - en: "An expense cannot be more than is in the box."
+              fa: "هزینه نمی‌تواند از موجودی صندوق بیشتر باشد."
+            - en: "To change the amount, box or category, delete the expense and enter it again - the books stay balanced."
+              fa: "برای تغییر مبلغ، صندوق یا دسته، هزینه را حذف و دوباره ثبت کنید - تا حساب‌ها درست بمانند."
+
+        - id: customer_tab
+          title: { en: Customers who pay later, fa: مشتریانی که بعداً پرداخت می‌کنند }
+          summary: { en: "A regular's tab: what they owe, and taking their payment.", fa: "حساب مشتری دایمی: بدهی او و گرفتن پرداختش." }
+          pages: [customers, customer_payments, customer_ledger]
+          roles: [cashier, manager]
+          steps:
+            - en: "Add the customer once in **Customers** › **New**. A **Credit limit** of 0 means no limit; **Old tab** is what they owed before."
+              fa: "مشتری را یک بار در **مشتریان** › **جدید** ثبت کنید. **سقف نسیه** صفر یعنی بدون سقف؛ **بدهی قبلی** آنچه قبلاً بدهکار بود."
+            - en: "When they eat on credit, pick them as the order's customer and pay with **On account**."
+              fa: "وقتی نسیه می‌خورند، آنها را به عنوان مشتری سفارش انتخاب کنید و با **نسیه** پرداخت کنید."
+            - en: "When they pay: **Customer payments** › **New** - customer, amount, the box it goes **Into** - and **Save**. Print the receipt if they want one."
+              fa: "وقتی پرداخت کردند: **دریافت از مشتری** › **جدید** - مشتری، مبلغ و **به صندوق** - و **ذخیره**. اگر خواستند رسید را چاپ کنید."
+          tips:
+            - en: "The customer's page shows what they **Owe**, every order on account and every payment. The list's **Owes money** view shows everyone with a balance."
+              fa: "صفحه مشتری **باقی‌مانده**، همه نسیه‌ها و پرداخت‌ها را نشان می‌دهد. نمای **بدهکاران** در فهرست همه بدهکاران را نشان می‌دهد."
+
+        - id: cash_book
+          title: { en: See what is in each box, fa: دیدن موجودی هر صندوق }
+          summary: { en: "Every amount in and out, with a running balance.", fa: "هر مبلغ ورودی و خروجی، با بیلانس جاری." }
+          pages: [cash_book, cash_boxes]
+          steps:
+            - en: "**Cash boxes** shows how much is **In the box** for the drawer, card and mobile, and the safe."
+              fa: "**صندوق‌ها** نشان می‌دهد در دخل، کارت و موبایل و گاوصندوق چقدر **موجودی** است."
+            - en: "**Cash book** lists every sale, payment, expense, transfer and count difference. Filter by box and dates; the **Balance** column runs down the page."
+              fa: "**دفتر صندوق** هر فروش، پرداخت، هزینه، انتقال و تفاوت شمارش را نشان می‌دهد. با صندوق و تاریخ فلتر کنید؛ ستون **بیلانس** جاری است."
+          tips:
+            - en: "Nobody types into the cash book - each line is written by the sale or payment that moved the money."
+              fa: "کسی در دفتر صندوق چیزی نمی‌نویسد - هر سطر را همان فروش یا پرداختی که پول را جابجا کرد می‌نویسد."
+
+    - title: { en: Menu and buying, fa: منو و خرید }
+      icon: coffee
+      topics:
+        - id: menu_items
+          title: { en: Change the menu, fa: تغییر منو }
+          summary: { en: "Add an item, change a price, or take something off for the day.", fa: "افزودن قلم، تغییر قیمت، یا برداشتن چیزی برای امروز." }
+          pages: [products, categories]
+          roles: [manager]
+          steps:
+            - en: "Open **Menu items**. Press **New** to add one, or open an item to change it."
+              fa: "**اقلام منو** را باز کنید. برای افزودن **جدید** را بزنید، یا قلم را باز کنید تا تغییر دهید."
+            - en: "Fill in the name, **Price**, cost, **Category**, stock and a photo, then **Save**."
+              fa: "نام، **قیمت**، قیمت تمام شده، **دسته‌بندی**، موجودی و عکس را بنویسید و **ذخیره** را بزنید."
+            - en: "Sold out for today? Untick **On the menu today** - the register will refuse it until you tick it again."
+              fa: "امروز تمام شده؟ **موجود امروز** را بردارید - صندوق تا دوباره فعال نکنید آن را قبول نمی‌کند."
+          tips:
+            - en: "When an item drops below 10 in stock, managers get a notification (the bell at the top)."
+              fa: "وقتی موجودی یک قلم کمتر از ۱۰ شود، مدیران اطلاعیه می‌گیرند (زنگ در بالای صفحه)."
+
+        - id: buy_stock
+          title: { en: Order from a supplier, fa: سفارش خرید از تأمین‌کننده }
+          summary: { en: "A purchase order, sent, then received.", fa: "سفارش خرید، فرستاده و بعد دریافت شده." }
+          pages: [purchase_orders, suppliers]
+          roles: [manager]
+          steps:
+            - en: "Open **Purchase orders** and press **New**. Choose the **Supplier**."
+              fa: "**سفارش‌های خرید** را باز کنید و **جدید** را بزنید. **تأمین‌کننده** را انتخاب کنید."
+            - en: "Add a line per item with the quantity; the unit cost is filled from the item's cost. **Save**."
+              fa: "برای هر قلم یک سطر با تعداد اضافه کنید؛ قیمت واحد از قیمت تمام شده قلم پُر می‌شود. **ذخیره** را بزنید."
+            - en: "Press **Send to supplier**. When the goods arrive, press **Mark received**."
+              fa: "**فرستادن به تأمین‌کننده** را بزنید. وقتی جنس رسید، **جنس رسید** را بزنید."
+          tips:
+            - en: "The stock and what you owe the supplier go up as soon as the lines are saved."
+              fa: "موجودی و بدهی شما به تأمین‌کننده همان وقتی که سطرها ذخیره می‌شوند زیاد می‌شود."
+            - en: "A regular order? Open an old one and use **Duplicate** to start from it."
+              fa: "سفارش همیشگی؟ یک سفارش قدیمی را باز کنید و با **کاپی** از روی آن شروع کنید."
+
+        - id: pay_supplier
+          title: { en: Pay a supplier, fa: پرداخت به تأمین‌کننده }
+          summary: { en: "What you owe each supplier, and paying it off.", fa: "بدهی شما به هر تأمین‌کننده و پرداخت آن." }
+          pages: [supplier_payments, supplier_ledger, suppliers]
+          roles: [manager]
+          steps:
+            - en: "Open the supplier in **Suppliers**: **We owe** is the balance, and their account lists every delivery and payment."
+              fa: "تأمین‌کننده را در **تأمین‌کنندگان** باز کنید: **طلب او** بدهی شماست و حساب او هر تحویل و پرداخت را نشان می‌دهد."
+            - en: "Open **Supplier payments** › **New**: supplier, amount and the box it is paid **From**. **Save**."
+              fa: "**پرداخت به تأمین‌کننده** › **جدید** را باز کنید: تأمین‌کننده، مبلغ و **از صندوق**. **ذخیره** را بزنید."
+
+    - title: { en: Staff and upkeep, fa: کارمندان و نگهداری }
+      icon: users
+      topics:
+        - id: shifts
+          title: { en: The staff rota, fa: جدول شیفت‌ها }
+          summary: { en: "Who works when, on a calendar.", fa: "چه کسی چه وقت کار می‌کند، روی تقویم." }
+          pages: [shifts]
+          steps:
+            - en: "Open **Shifts** to see the week. Each shift shows the person and their station."
+              fa: "**شیفت‌ها** را باز کنید تا هفته را ببینید. هر شیفت شخص و جای کار او را نشان می‌دهد."
+            - en: "Managers: press **New**, pick the staff member, the station and the start and end, then **Save**."
+              fa: "مدیران: **جدید** را بزنید، کارمند، جای کار و وقت شروع و ختم را انتخاب کنید و **ذخیره** را بزنید."
+
+        - id: report_repair
+          title: { en: Report something broken, fa: گزارش خرابی }
+          summary: { en: "A job on the repairs board, from reported to fixed.", fa: "یک کار روی تخته تعمیرات، از گزارش تا درست شدن." }
+          pages: [maintenance]
+          steps:
+            - en: "Open **Maintenance** and press **New**. Write what is wrong and set the **priority**, then **Save**."
+              fa: "**تعمیرات** را باز کنید و **جدید** را بزنید. مشکل را بنویسید و **اولویت** را تعیین کنید، بعد **ذخیره** را بزنید."
+            - en: "Move the card across the board as the work goes: **Start triage**, **Take it**, **Wait on parts**, **Fixed**."
+              fa: "با پیشرفت کار، کارت را در تخته جابجا کنید: **شروع بررسی**، **شروع کار**، **منتظر پرزه**، **درست شد**."
+          tips:
+            - en: "An **Urgent** job notifies the owner straight away."
+              fa: "کار **فوری** همان وقت به مالک اطلاع داده می‌شود."
+            - en: "A low-priority job cannot be taken until its priority is raised."
+              fa: "کار با اولویت پایین تا اولویتش بالا نرود شروع نمی‌شود."
+
+    - title: { en: Reports and administration, fa: گزارش‌ها و اداره }
+      icon: chart-bar
+      topics:
+        - id: reports
+          title: { en: See how the cafe is doing, fa: دیدن وضع کافه }
+          summary: { en: "Today's numbers on the dashboard, the details in reports.", fa: "ارقام امروز در داشبورد، جزئیات در گزارش‌ها." }
+          pages: [dashboard, reports]
+          roles: [manager, cashier]
+          steps:
+            - en: "**Dashboard** shows today's revenue, items sold, what customers owe and what is owed to suppliers."
+              fa: "**داشبورد** فروش امروز، اقلام فروخته شده، طلب از مشتریان و بدهی به تأمین‌کنندگان را نشان می‌دهد."
+            - en: "**Reports** has daily sales, best sellers, sales by payment method, drawer over and short, expenses and more. Open one and set the dates at the top."
+              fa: "**گزارش‌ها** فروش روزانه، پرفروش‌ترین‌ها، فروش به تفکیک روش پرداخت، اضافه و کم صندوق، هزینه‌ها و غیره دارد. یکی را باز کنید و تاریخ را در بالا تعیین کنید."
+            - en: "**Print** or **Export** any report, or any list, from the buttons at the top."
+              fa: "هر گزارش یا فهرست را با دکمه‌های بالا **چاپ** یا **صادر** کنید."
+
+        - id: the_books
+          title: { en: The books, fa: حسابداری }
+          summary: { en: "The ledger writes itself from sales, payments and expenses.", fa: "دفتر حساب از فروش، پرداخت‌ها و هزینه‌ها خودش نوشته می‌شود." }
+          pages: [accounting]
+          steps:
+            - en: "Open **Accounting** for the trial balance, income statement, balance sheet, ledger and journal."
+              fa: "**حسابداری** را برای بیلانس آزمایشی، صورت سود و زیان، بیلانس‌شیت، دفتر کل و روزنامه باز کنید."
+            - en: "Set the dates at the top. Click an account to see every entry behind it."
+              fa: "تاریخ را در بالا تعیین کنید. روی یک حساب کلیک کنید تا همه ثبت‌های آن را ببینید."
+          tips:
+            - en: "There is nothing to type here: every sale, refund, payment, expense and count posts its own entry."
+              fa: "اینجا چیزی نوشتن لازم نیست: هر فروش، برگشت، پرداخت، هزینه و شمارش ثبت خودش را می‌نویسد."
+
+        - id: staff_logins
+          title: { en: Give staff their own login, fa: ساختن نام کاربری برای کارمندان }
+          summary: { en: "One login per person, each with a role.", fa: "برای هر نفر یک نام کاربری، هر کدام با یک نقش." }
+          pages: [users]
+          roles: [admin]
+          steps:
+            - en: "Open **Settings › Users** and press **New**."
+              fa: "**تنظیمات › کاربران** را باز کنید و **جدید** را بزنید."
+            - en: "Type the username, the name and a password, and choose the role: **manager**, **cashier** or **waiter**. **Save**."
+              fa: "نام کاربری، نام و رمز را بنویسید و نقش را انتخاب کنید: **manager** (مدیر)، **cashier** (صندوق‌دار) یا **waiter** (گارسون). **ذخیره** را بزنید."
+          tips:
+            - en: "A waiter takes orders but cannot take payment or see money. A cashier takes payment and counts the drawer. A manager runs everything except the books."
+              fa: "گارسون سفارش می‌گیرد اما پول نمی‌گیرد و مبالغ را نمی‌بیند. صندوق‌دار پول می‌گیرد و دخل را می‌شمارد. مدیر همه چیز جز حسابداری را اداره می‌کند."
+            - en: "The cafe's name, logo, address and receipt footer are in **Settings › General**."
+              fa: "نام کافه، لوگو، آدرس و پایین رسید در **تنظیمات › عمومی** است."
