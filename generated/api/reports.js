@@ -91,7 +91,7 @@ const REPORTS = {
       SELECT (SELECT customers.name FROM customers WHERE customers.id = orders.customer_id) AS bucket,
              COUNT(*) AS visits
       FROM orders
-      WHERE ((((CASE ((((CASE (orders.status = 'paid') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (orders.customer_id <> NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
+      WHERE ((((CASE ((((CASE (orders.status = 'paid') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (orders.customer_id IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY visits DESC
@@ -411,7 +411,7 @@ const REPORTS = {
              SUM((order_items.quantity * order_items.price)) AS spent,
              SUM(order_items.quantity) AS items
       FROM order_items
-      WHERE ((((CASE ((((CASE ((SELECT orders.status FROM orders WHERE orders.id = order_items.order_id) = 'paid') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE ((SELECT orders.customer_id FROM orders WHERE orders.id = order_items.order_id) <> NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
+      WHERE ((((CASE ((((CASE ((SELECT orders.status FROM orders WHERE orders.id = order_items.order_id) = 'paid') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE ((SELECT orders.customer_id FROM orders WHERE orders.id = order_items.order_id) IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY spent DESC

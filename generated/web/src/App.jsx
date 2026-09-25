@@ -25,6 +25,7 @@ import { IconArrowsExchange, IconBook, IconBox, IconBriefcase, IconBuildingStore
 import CommandPalette from './components/CommandPalette.jsx';
 import NotificationBell from './components/NotificationBell.jsx';
 import NotificationsPage from './pages/Notifications.jsx';
+import { GuideButton } from './components/Guide.jsx';
 import { accentVars, styleTokens } from './theme.js';
 import { LANGUAGES, useLanguage, useT } from './i18n.jsx';
 import { setPref, usePrefs } from './prefs.js';
@@ -509,6 +510,9 @@ function UserMenu({ user, onLogout }) {
         <Menu.Item component={Link} to="/settings" leftSection={<IconSettings size={16} />}>
           {t('ui.settings', 'Settings')}
         </Menu.Item>
+        <Menu.Item component={Link} to="/settings/guide" leftSection={<IconBook size={16} />}>
+          {t('ui.guide', 'Guide')}
+        </Menu.Item>
         <Menu.Item component={Link} to="/settings/users" leftSection={<IconUsers size={16} />}>
           {t('ui.users', 'Users')}
         </Menu.Item>
@@ -625,6 +629,7 @@ function Shell() {
 
           <Group gap={4} wrap="nowrap">
             <SearchTrigger onOpen={palette.open} />
+            <GuideButton />
             <NotificationBell t={t} />
             {/* Wider screens only: a phone header has room for the
                 everyday controls, and both of these are in
