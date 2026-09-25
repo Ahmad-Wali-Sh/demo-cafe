@@ -76,7 +76,11 @@ function permissionLevel(verb, role) {
 // same query rather than two that are meant to agree.
 //
 // Throws BadRequest for anything the client got wrong.
-function buildListQuery(req, level) {
+//
+// opts.before turns the entry_date range into "everything
+// before its start" - the rows brought forward as the opening balance. Every other predicate stays, so what is brought forward is the
+// same account, the same type, the same search.
+function buildListQuery(req, level, opts = {}) {
   const innerParams = [];
 
   // Predicates on the INNER query are visibility rules, not filters: a
@@ -108,13 +112,18 @@ function buildListQuery(req, level) {
     }
     // Dates are stored as ISO text, so these are string comparisons -
     // which is precisely why ISO is the storage format.
-    if (present(f['entry_date']?.from)) {
-      where.push('entry_date >= ?');
+    if (opts.before) {
+      where.push('entry_date < ?');
       whereParams.push(stringValue(f['entry_date'].from, 'entry_date.from'));
-    }
-    if (present(f['entry_date']?.to)) {
-      where.push('entry_date <= ?');
-      whereParams.push(stringValue(f['entry_date'].to, 'entry_date.to'));
+    } else {
+      if (present(f['entry_date']?.from)) {
+        where.push('entry_date >= ?');
+        whereParams.push(stringValue(f['entry_date'].from, 'entry_date.from'));
+      }
+      if (present(f['entry_date']?.to)) {
+        where.push('entry_date <= ?');
+        whereParams.push(stringValue(f['entry_date'].to, 'entry_date.to'));
+      }
     }
   }
 
@@ -137,6 +146,25 @@ function buildListQuery(req, level) {
 // changes meaning on every sort. The trailing id breaks ties, so two
 // rows on the same date always accumulate in the same order.
 const LIST_SELECT = '*, SUM(net_amount) OVER (ORDER BY entry_date, id) AS net_amount_running';
+
+// What the rows before the entry_date range add up to, with
+// every other filter kept - the same account, the same search. Zero when no
+// start date is set: then nothing comes before.
+async function openingBalance(req, level) {
+  const range = req.query.f?.["entry_date"];
+  if (!range || typeof range !== 'object' || !range.from) return 0;
+  const before = buildListQuery(req, level, { before: true });
+  const row = await db.get(`SELECT COALESCE(SUM(net_amount), 0) AS opening ${before.from}`, before.params);
+  return Number(row?.opening ?? 0);
+}
+
+// The window starts at zero over the filtered rows; a statement from a date
+// starts from what was brought forward.
+function carryForward(rows, opening) {
+  if (opening === 0) return rows;
+  for (const row of rows) row.net_amount_running = Number(row.net_amount_running) + opening;
+  return rows;
+}
 
 // selectListRows runs a built query. sort.key and sort.dir are
 // interpolated rather than bound because SQLite cannot bind an
@@ -164,6 +192,7 @@ router.get('/', async (req, res) => {
 
   const { total } = await db.get(`SELECT COUNT(*) AS total ${query.from}`, query.params);
   const rows = await selectListRows(query, paging.limit, paging.offset);
+  carryForward(rows, await openingBalance(req, level));
 
   res.json({ data: rows, page: paging.page, per_page: paging.perPage, total });
 });
@@ -210,6 +239,7 @@ async function handleExport(req, res, format) {
   // result in memory, so a cap is what stops one request from taking the
   // process down.
   const rows = await selectListRows(query, EXPORT_ROW_LIMIT, 0);
+  carryForward(rows, await openingBalance(req, level));
   await sendExport(res, {
     format,
     filename: 'supplier_ledger',

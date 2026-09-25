@@ -51,6 +51,7 @@ const COLUMNS = [
     kind: "string",
     numeric: false,
     isLink: true,
+    fit: "name",
   },
   {
     key: "phone",
@@ -61,6 +62,7 @@ const COLUMNS = [
     kind: "string",
     numeric: false,
     isLink: false,
+    fit: "",
   },
   {
     key: "balance",
@@ -71,6 +73,7 @@ const COLUMNS = [
     kind: "decimal",
     numeric: true,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "over_limit",
@@ -81,6 +84,7 @@ const COLUMNS = [
     kind: "boolean",
     numeric: false,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "loyalty_points",
@@ -91,6 +95,7 @@ const COLUMNS = [
     kind: "int",
     numeric: true,
     isLink: false,
+    fit: "nowrap",
   },
 ];
 
@@ -504,15 +509,18 @@ export default function CustomersList({ embedded = false, onOpen, onNew } = {}) 
                     />
                   </Table.Th>
                 )}
-                {COLUMNS.map((col) => (
+                {COLUMNS.map((col, i) => (
                   <Table.Th
                     key={col.key}
                     className="sortable-th"
                     ta={col.numeric ? 'end' : undefined}
+                    data-fit={col.fit || undefined}
+                    data-pin={(i === 0 && !selecting) || undefined}
+                    title={t(col.labelKey, col.label)}
                     onClick={() => toggleSort(col.key)}
                   >
                     <Group gap={4} wrap="nowrap" justify={col.numeric ? 'flex-end' : 'flex-start'}>
-                      <span>{t(col.labelKey, col.label)}</span>
+                      <span>{t(`${col.labelKey}.short`, t(col.labelKey, col.label))}</span>
                       <SortIndicator active={sortKey === col.key} dir={sortDir} />
                     </Group>
                   </Table.Th>
@@ -578,6 +586,8 @@ export default function CustomersList({ embedded = false, onOpen, onNew } = {}) 
                         className={col.numeric ? 'numeric-cell' : undefined}
                         data-col
                         data-title={i === 0 || undefined}
+                        data-fit={col.fit || undefined}
+                        data-pin={(i === 0 && !selecting) || undefined}
                         data-label={t(col.labelKey, col.label)}
                       >
                         <Cell row={row} col={col} onOpen={onOpen} />

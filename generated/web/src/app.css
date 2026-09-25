@@ -1461,6 +1461,42 @@ tr[data-inactive] {
   }
 }
 
+/* Column space, wider than a phone (a phone draws rows as cards).
+   Lists: a code, a number, a date or a badge is one token and never wraps;
+   a name - the record's label, the product or customer it points at - gets
+   a minimum width before anything else is squeezed. Lists and line grids
+   pin their first column when they scroll sideways, so a row always says
+   what it is. */
+@media (min-width: 48em) {
+  .data-table [data-fit='nowrap'] {
+    white-space: nowrap;
+  }
+  .data-table [data-fit='name'] {
+    min-width: 13rem;
+  }
+  .data-table [data-pin],
+  .line-grid [data-pin] {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background-color: var(--mantine-color-body);
+    box-shadow: inset -1px 0 0 var(--mantine-color-default-border);
+  }
+  [dir='rtl'] .data-table [data-pin],
+  [dir='rtl'] .line-grid [data-pin] {
+    box-shadow: inset 1px 0 0 var(--mantine-color-default-border);
+  }
+  .data-table thead [data-pin],
+  .line-grid thead [data-pin] {
+    z-index: 3;
+  }
+  .line-grid thead th {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 /* A focused cell is scrolled clear of the grid's sticky head and of the
    Save bar - so moving to the next line with Enter never leaves it
    hidden and nobody reaches for the mouse to find it. */

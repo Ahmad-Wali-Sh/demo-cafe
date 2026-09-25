@@ -613,15 +613,19 @@ function OrdersDocumentInner({ record, isNew, id, navigate, queryClient }) {
 
             type="native" rather than the ScrollArea default: a sticky
             head has to stick to the element that actually scrolls. */}
-        <Table.ScrollContainer minWidth={phone ? 0 : 700} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
-          <Table {...styleTokens.table} stickyHeader className="line-grid stack-table">
+        {/* Every column has the width its contents need and the item
+            column (what the line IS - the product) takes the rest, never
+            less than its minimum: below the sum the grid scrolls sideways
+            instead of squeezing the name away, with the item pinned. */}
+        <Table.ScrollContainer minWidth={phone ? 0 : 616} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
+          <Table {...styleTokens.table} layout={phone ? undefined : 'fixed'} stickyHeader className="line-grid stack-table">
             <Table.Thead>
               <Table.Tr>
-                <Table.Th ta="end" w={96}>{t("order_items.quantity", "Quantity")}</Table.Th>
-                <Table.Th ta="end" w={128}>{t("order_items.price", "Price")}</Table.Th>
-                <Table.Th>{t("order_items.product", "Product")}</Table.Th>
-                <Table.Th ta="end" w={128}>{t('ui.amount', 'Amount')}</Table.Th>
-                <Table.Th w={48} />
+                <Table.Th w={80} ta="end" title={t("order_items.quantity", "Quantity")}>{t("order_items.quantity.short", t("order_items.quantity", "Quantity"))}</Table.Th>
+                <Table.Th w={100} ta="end" title={t("order_items.price", "Price")}>{t("order_items.price.short", t("order_items.price", "Price"))}</Table.Th>
+                <Table.Th title={t("order_items.product", "Product")}>{t("order_items.product.short", t("order_items.product", "Product"))}</Table.Th>
+                <Table.Th ta="end" w={112}>{t('ui.amount', 'Amount')}</Table.Th>
+                <Table.Th w={44} />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>

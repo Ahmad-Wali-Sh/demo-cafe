@@ -786,15 +786,19 @@ function PurchaseOrdersDocumentInner({ record, isNew, id, navigate, queryClient,
 
             type="native" rather than the ScrollArea default: a sticky
             head has to stick to the element that actually scrolls. */}
-        <Table.ScrollContainer minWidth={phone ? 0 : 700} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
-          <Table {...styleTokens.table} stickyHeader className="line-grid stack-table">
+        {/* Every column has the width its contents need and the item
+            column (what the line IS - the product) takes the rest, never
+            less than its minimum: below the sum the grid scrolls sideways
+            instead of squeezing the name away, with the item pinned. */}
+        <Table.ScrollContainer minWidth={phone ? 0 : 616} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
+          <Table {...styleTokens.table} layout={phone ? undefined : 'fixed'} stickyHeader className="line-grid stack-table">
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>{t("purchase_lines.product", "Product")}</Table.Th>
-                <Table.Th ta="end" w={96}>{t("purchase_lines.quantity", "Quantity")}</Table.Th>
-                <Table.Th ta="end" w={128}>{t("purchase_lines.unit_cost", "Unit Cost")}</Table.Th>
-                <Table.Th ta="end" w={128}>{t('ui.amount', 'Amount')}</Table.Th>
-                <Table.Th w={48} />
+                <Table.Th data-pin title={t("purchase_lines.product", "Product")}>{t("purchase_lines.product.short", t("purchase_lines.product", "Product"))}</Table.Th>
+                <Table.Th w={80} ta="end" title={t("purchase_lines.quantity", "Quantity")}>{t("purchase_lines.quantity.short", t("purchase_lines.quantity", "Quantity"))}</Table.Th>
+                <Table.Th w={100} ta="end" title={t("purchase_lines.unit_cost", "Unit Cost")}>{t("purchase_lines.unit_cost.short", t("purchase_lines.unit_cost", "Unit Cost"))}</Table.Th>
+                <Table.Th ta="end" w={112}>{t('ui.amount', 'Amount')}</Table.Th>
+                <Table.Th w={44} />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -956,7 +960,7 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
   const t = useT();
   return (
     <Table.Tr ref={(node) => registerRow(index, node)}>
-      <Table.Td data-cell={0} data-wide data-label={t("purchase_lines.product", "Product")}>
+      <Table.Td data-cell={0} data-wide data-pin data-label={t("purchase_lines.product", "Product")}>
         <RelationSelect
           table="products"
           labelKey="name"

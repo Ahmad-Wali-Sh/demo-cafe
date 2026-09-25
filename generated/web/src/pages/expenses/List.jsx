@@ -48,6 +48,7 @@ const COLUMNS = [
     kind: "date",
     numeric: false,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "description",
@@ -58,6 +59,7 @@ const COLUMNS = [
     kind: "string",
     numeric: false,
     isLink: true,
+    fit: "name",
   },
   {
     key: "amount",
@@ -68,6 +70,7 @@ const COLUMNS = [
     kind: "decimal",
     numeric: true,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "category",
@@ -78,6 +81,7 @@ const COLUMNS = [
     kind: "enum",
     numeric: false,
     isLink: false,
+    fit: "nowrap",
     enumValues: ["rent", "utilities", "supplies", "wages", "other"],
   },
   {
@@ -89,6 +93,7 @@ const COLUMNS = [
     kind: "string",
     numeric: false,
     isLink: false,
+    fit: "name",
   },
   {
     key: "supplier_label",
@@ -99,6 +104,7 @@ const COLUMNS = [
     kind: "string",
     numeric: false,
     isLink: false,
+    fit: "name",
   },
   {
     key: "receipt",
@@ -109,6 +115,7 @@ const COLUMNS = [
     kind: "file",
     numeric: false,
     isLink: false,
+    fit: "",
   },
 ];
 
@@ -410,15 +417,18 @@ export default function ExpensesList({ embedded = false, onOpen, onNew } = {}) {
           <Table {...styleTokens.table} className="data-table stack-table" data-head={styleTokens.table.head} stickyHeader>
             <Table.Thead>
               <Table.Tr>
-                {COLUMNS.map((col) => (
+                {COLUMNS.map((col, i) => (
                   <Table.Th
                     key={col.key}
                     className="sortable-th"
                     ta={col.numeric ? 'end' : undefined}
+                    data-fit={col.fit || undefined}
+                    data-pin={(i === 0) || undefined}
+                    title={t(col.labelKey, col.label)}
                     onClick={() => toggleSort(col.key)}
                   >
                     <Group gap={4} wrap="nowrap" justify={col.numeric ? 'flex-end' : 'flex-start'}>
-                      <span>{t(col.labelKey, col.label)}</span>
+                      <span>{t(`${col.labelKey}.short`, t(col.labelKey, col.label))}</span>
                       <SortIndicator active={sortKey === col.key} dir={sortDir} />
                     </Group>
                   </Table.Th>
@@ -475,6 +485,8 @@ export default function ExpensesList({ embedded = false, onOpen, onNew } = {}) {
                         className={col.numeric ? 'numeric-cell' : undefined}
                         data-col
                         data-title={i === 0 || undefined}
+                        data-fit={col.fit || undefined}
+                        data-pin={(i === 0) || undefined}
                         data-label={t(col.labelKey, col.label)}
                       >
                         <Cell row={row} col={col} onOpen={onOpen} />

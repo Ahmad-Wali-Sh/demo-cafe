@@ -79,7 +79,7 @@ export default function SuppliersListPrint() {
           <Table.Tr>
             {columns.map((col) => (
               <Table.Th key={col.key} ta={col.numeric ? 'end' : undefined}>
-                {t(col.labelKey, col.label)}
+                {t(`${col.labelKey}.short`, t(col.labelKey, col.label))}
               </Table.Th>
             ))}
           </Table.Tr>
