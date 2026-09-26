@@ -25,6 +25,62 @@ const FILTER_SUBKEYS = {
 };
 
 const FILTER_KEY = /^f\[([^\]]+)\](?:\[([^\]]+)\])?$/;
+// A date range picked as a period ("today", "this month") also carries the
+// period as d[field]=today. The API never reads it; the page does - a
+// list saved as opening on "today" opens on the day it is opened, not on
+// the day the default was saved.
+const PERIOD_KEY = /^d\[([^\]]+)\]$/;
+
+export const PERIODS = ['today', 'yesterday', 'this_week', 'last_7_days', 'this_month', 'last_month', 'last_30_days', 'this_year'];
+
+const iso = (d) => d.toLocaleDateString('en-CA');
+
+// periodRange turns a period into the dates it covers today. A week starts
+// on Saturday in a right-to-left (Dari, Pashto) app and on Monday
+// otherwise.
+export function periodRange(period, now = new Date()) {
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const back = (n) => new Date(day.getFullYear(), day.getMonth(), day.getDate() - n);
+  switch (period) {
+    case 'today':
+      return { from: iso(day), to: iso(day) };
+    case 'yesterday':
+      return { from: iso(back(1)), to: iso(back(1)) };
+    case 'this_week': {
+      const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+      const start = rtl ? 6 : 1;
+      return { from: iso(back((day.getDay() - start + 7) % 7)), to: iso(day) };
+    }
+    case 'last_7_days':
+      return { from: iso(back(6)), to: iso(day) };
+    case 'this_month':
+      return { from: iso(new Date(day.getFullYear(), day.getMonth(), 1)), to: iso(day) };
+    case 'last_month':
+      return { from: iso(new Date(day.getFullYear(), day.getMonth() - 1, 1)), to: iso(new Date(day.getFullYear(), day.getMonth(), 0)) };
+    case 'last_30_days':
+      return { from: iso(back(29)), to: iso(day) };
+    case 'this_year':
+      return { from: iso(new Date(day.getFullYear(), 0, 1)), to: iso(day) };
+    default:
+      return null;
+  }
+}
+
+// resolvePeriods brings every d[field] period's dates up to today.
+export function resolvePeriods(params) {
+  for (const [key, value] of [...params.entries()]) {
+    const match = PERIOD_KEY.exec(key);
+    if (!match) continue;
+    const range = periodRange(value);
+    if (!range) {
+      params.delete(key);
+      continue;
+    }
+    params.set(`f[${match[1]}][from]`, range.from);
+    params.set(`f[${match[1]}][to]`, range.to);
+  }
+  return params;
+}
 
 export function filterSubkeys(type) {
   return FILTER_SUBKEYS[type] ?? null;
@@ -35,6 +91,11 @@ export function filterSubkeys(type) {
 export function readFilters(searchParams) {
   const state = {};
   for (const [key, value] of searchParams.entries()) {
+    const period = PERIOD_KEY.exec(key);
+    if (period) {
+      state[period[1]] = { ...(state[period[1]] ?? {}), period: value };
+      continue;
+    }
     const match = FILTER_KEY.exec(key);
     if (!match) continue;
     const [, field, sub] = match;
@@ -51,7 +112,7 @@ export function readFilters(searchParams) {
 // dropping empty values so a cleared input leaves no trace in the URL.
 export function writeFilters(params, state) {
   for (const key of [...params.keys()]) {
-    if (FILTER_KEY.test(key)) params.delete(key);
+    if (FILTER_KEY.test(key) || PERIOD_KEY.test(key)) params.delete(key);
   }
 
   for (const [field, value] of Object.entries(state ?? {})) {
@@ -60,9 +121,9 @@ export function writeFilters(params, state) {
     if (typeof value === 'object' && !Array.isArray(value)) {
       for (const [sub, raw] of Object.entries(value)) {
         const v = Array.isArray(raw) ? raw.join(',') : raw;
-        if (v !== '' && v !== null && v !== undefined) {
-          params.set(`f[${field}][${sub}]`, String(v));
-        }
+        if (v === '' || v === null || v === undefined) continue;
+        if (sub === 'period') params.set(`d[${field}]`, String(v));
+        else params.set(`f[${field}][${sub}]`, String(v));
       }
       continue;
     }
@@ -80,7 +141,7 @@ export function activeFilterCount(state) {
   for (const value of Object.values(state ?? {})) {
     if (value === null || value === undefined || value === '') continue;
     if (typeof value === 'object' && !Array.isArray(value)) {
-      if (Object.values(value).some((v) => v !== '' && v !== null && v !== undefined && v.length !== 0)) n++;
+      if (Object.entries(value).some(([k, v]) => k !== 'period' && v !== '' && v !== null && v !== undefined && v.length !== 0)) n++;
       continue;
     }
     if (Array.isArray(value) ? value.length > 0 : true) n++;
@@ -118,7 +179,8 @@ export function describeFilter(filter, value, optionLabel, t) {
       return null;
     }
     case 'date_range': {
-      const { from, to } = value;
+      const { from, to, period } = value;
+      if (period && periodRange(period)) return `${label}: ${say(`ui.period.${period}`, period.replace(/_/g, ' '))}`;
       if (from && to) return `${label}: ${from} – ${to}`;
       if (from) return `${label} from ${from}`;
       if (to) return `${label} until ${to}`;

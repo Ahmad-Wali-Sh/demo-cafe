@@ -5,6 +5,7 @@
 // array from its table's ui.filters and passes it in - this component
 // knows how to render the six filter types and nothing about any
 // particular table.
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import LookupSelect from './LookupSelect.jsx';
 import {
@@ -21,7 +22,7 @@ import {
 } from '@mantine/core';
 import { apiGet } from '../api/client.js';
 import { useT } from '../i18n.jsx';
-import { describeFilter } from '../api/listParams.js';
+import { PERIODS, describeFilter, periodRange } from '../api/listParams.js';
 import DateField from './DateField.jsx';
 
 // A relation filter's dropdown reads its options from the target table's
@@ -182,24 +183,46 @@ function FilterInput({ filter, value, onChange }) {
       );
 
     case 'date_range':
-      return (
-        <Group grow align="flex-end" gap="xs">
-          <DateField
-            label={t(filter.labelKey, filter.label)}
-            value={value?.from || null}
-            onChange={(v) => onChange({ ...value, from: v ?? '' })}
-          />
-          <DateField
-            label=" "
-            value={value?.to || null}
-            onChange={(v) => onChange({ ...value, to: v ?? '' })}
-          />
-        </Group>
-      );
+      return <DateRangeFilter filter={filter} value={value} onChange={onChange} />;
 
     default:
       return null;
   }
+}
+
+// A period (Today, This month) or two dates. A period is kept by name, so
+// a list saved as opening on "today" opens on today.
+function DateRangeFilter({ filter, value, onChange }) {
+  const t = useT();
+  const hasDates = Boolean(value?.from || value?.to);
+  const [custom, setCustom] = useState(hasDates && !value?.period);
+  const choice = value?.period || (custom || hasDates ? 'custom' : null);
+  return (
+    <div>
+      <Select
+        label={t(filter.labelKey, filter.label)}
+        placeholder={t('ui.period.any', 'Any date')}
+        data={[
+          ...PERIODS.map((p) => ({ value: p, label: t(`ui.period.${p}`, p.replace(/_/g, ' ')) })),
+          { value: 'custom', label: t('ui.period.custom', 'Between dates…') },
+        ]}
+        value={choice}
+        onChange={(p) => {
+          setCustom(p === 'custom');
+          if (!p) onChange({ from: '', to: '', period: '' });
+          else if (p === 'custom') onChange({ from: value?.from ?? '', to: value?.to ?? '', period: '' });
+          else onChange({ ...periodRange(p), period: p });
+        }}
+        clearable
+      />
+      {choice === 'custom' && (
+        <Group grow align="flex-end" gap="xs" mt={6}>
+          <DateField value={value?.from || null} onChange={(v) => onChange({ ...value, from: v ?? '', period: '' })} />
+          <DateField value={value?.to || null} onChange={(v) => onChange({ ...value, to: v ?? '', period: '' })} />
+        </Group>
+      )}
+    </div>
+  );
 }
 
 export default function FilterBar({ filters, opened, state, onChange, onClear }) {

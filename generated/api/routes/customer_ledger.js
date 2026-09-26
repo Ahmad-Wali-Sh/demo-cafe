@@ -258,6 +258,57 @@ async function handleExport(req, res, format) {
 router.get('/export.csv', (req, res, next) => handleExport(req, res, 'csv').catch(next));
 router.get('/export.xlsx', (req, res, next) => handleExport(req, res, 'xlsx').catch(next));
 
+// GET /customer_ledger/summary - what the filtered rows add up to.
+//
+// It takes the list route's own parameters and compiles them through the
+// same buildListQuery, so the block under the list sums exactly the rows
+// the list selects - every page of them, not the one on screen - and a
+// role that sees only its own rows sees only their totals. Sort and paging
+// are ignored: a total does not depend on either.
+const SUMMARY_TOTALS = 'COUNT(*) AS count, COALESCE(SUM(debit), 0) AS debit, COALESCE(SUM(credit), 0) AS credit, COALESCE(SUM(net_amount), 0) AS net_amount';
+const SUMMARY_BY = [
+  { key: "doc_type", group: "doc_type", label: "doc_type" },
+];
+
+// PostgreSQL returns COUNT and SUM as strings (bigint and numeric do not
+// fit a JavaScript number losslessly); SQLite returns numbers. The page
+// wants numbers either way.
+function summaryFigures(row) {
+  const out = {};
+  for (const [k, v] of Object.entries(row ?? {})) out[k] = v === null || v === undefined ? 0 : Number(v);
+  return out;
+}
+
+router.get('/summary', async (req, res) => {
+  const level = permissionLevel('read', req.user.role);
+  if (level === 'false') return res.status(403).json({ error: 'forbidden' });
+  let query;
+  try {
+    query = buildListQuery(req, level);
+  } catch (err) {
+    if (err instanceof BadRequest) return res.status(400).json({ error: err.message });
+    throw err;
+  }
+
+  const totals = summaryFigures(await db.get(`SELECT ${SUMMARY_TOTALS} ${query.from}`, query.params));
+  const groups = {};
+  for (const by of SUMMARY_BY) {
+    // Busiest first: the cash box most entries went through is the line
+    // somebody is looking for.
+    const rows = await db.all(
+      `SELECT ${by.group} AS key, MAX(${by.label}) AS label, ${SUMMARY_TOTALS} ${query.from} GROUP BY ${by.group} ORDER BY COUNT(*) DESC, ${by.group}`,
+      query.params,
+    );
+    groups[by.key] = rows.map(({ key, label, ...figures }) => ({ key, label, ...summaryFigures(figures) }));
+  }
+
+  // The balance brought forward is every row before the date range that
+  // the other filters still select; the closing balance is that plus what
+  // the range itself moved. With no start date nothing comes before.
+  const opening = await openingBalance(req, level);
+  const moved = Number((await db.get(`SELECT COALESCE(SUM(net_amount), 0) AS moved ${query.from}`, query.params))?.moved ?? 0);
+  res.json({ totals, groups, opening, closing: opening + moved });
+});
 
 router.get('/:id', async (req, res) => {
   const level = permissionLevel('read', req.user.role);

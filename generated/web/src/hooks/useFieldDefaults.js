@@ -25,3 +25,14 @@ export function defaultsFor(all, table) {
   }
   return out;
 }
+
+// Every list's saved default view: { table: { business, mine } }, each the
+// list's URL query.
+export function useListDefaults() {
+  const { data, isLoading } = useQuery({
+    queryKey: ['list-defaults'],
+    queryFn: () => apiGet('/field-defaults/lists').catch(() => ({})),
+    staleTime: 60_000,
+  });
+  return { all: data ?? {}, loading: isLoading };
+}

@@ -9,6 +9,9 @@ import { apiGet } from './api/client.js';
 // table -> the views that print by themselves, and on what: "create", or
 // the workflow state a record has just moved into.
 const AUTO = {
+  "customer_payments": [
+    { view: "receipt", key: "customer_payments.receipt", on: "" },
+  ],
   "orders": [
     { view: "kitchen", key: "orders.kitchen", on: "create" },
     { view: "receipt", key: "orders.receipt", on: "paid" },
@@ -31,6 +34,49 @@ export async function autoPrint(table, id, event) {
     if (config[v.key]?.auto === false) continue;
     printInFrame(`/${table}/${id}/print/${v.view}`);
   }
+}
+
+// printSheets prints the named sheets of one record in ONE print dialog:
+// an invoice and its delivery note come out together, one after the
+// other, from a single press of Print.
+export function printSheets(table, id, views) {
+  if (!views || views.length === 0 || id === null || id === undefined) return;
+  if (views.length === 1) printInFrame(`/${table}/${id}/print/${views[0]}`);
+  else printInFrame(`/${table}/${id}/print-set?views=${views.map(encodeURIComponent).join(',')}`);
+}
+
+const PICK_KEY = (table) => `appgen.print_after.${table}`;
+
+// The sheets this reader chose to print after a document is done, on
+// this device - or null when they never chose, and the business's
+// defaults apply.
+export function chosenSheets(table) {
+  try {
+    const v = JSON.parse(localStorage.getItem(PICK_KEY(table)) ?? 'null');
+    return Array.isArray(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function chooseSheets(table, views) {
+  try {
+    localStorage.setItem(PICK_KEY(table), JSON.stringify(views));
+  } catch {
+    // A browser that keeps nothing prints the business's defaults.
+  }
+}
+
+// The business's default: the sheets that print by themselves on
+// `event`, less the ones Settings > Printing switched off.
+export async function defaultSheets(table, event) {
+  let config = {};
+  try {
+    config = (await apiGet('/print-layouts')) ?? {};
+  } catch {
+    // The schema's own defaults apply.
+  }
+  return (AUTO[table] ?? []).filter((v) => v.on === event && config[v.key]?.auto !== false).map((v) => v.view);
 }
 
 // A hidden frame rather than a new tab. The print page opens the print

@@ -1682,3 +1682,24 @@ html[data-icon-tone='mono'] .nav-link[data-active-style='pill'][data-active] {
   flex: 1;
   border-radius: 2px 2px 0 0;
 }
+
+/* The line grid: a required heading carries a mark, a required cell Tab
+   was refused on turns red with a hint under it, and a second line of an
+   item already on the document carries a note with the way to fold it
+   into the first. */
+.line-grid .req-mark {
+  color: var(--mantine-color-red-6);
+  margin-inline-start: 2px;
+}
+.line-grid td[data-invalid] input {
+  border-color: var(--mantine-color-red-6);
+  box-shadow: 0 0 0 1px var(--mantine-color-red-6);
+}
+.line-grid .cell-hint {
+  margin-top: 2px;
+  line-height: 1.2;
+}
+.line-grid tr.dup-note td {
+  padding-top: 0;
+  background-color: var(--mantine-color-yellow-light);
+}

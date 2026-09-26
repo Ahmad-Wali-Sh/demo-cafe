@@ -14,9 +14,21 @@ import { apiGet } from '../../api/client.js';
 import { useT } from '../../i18n.jsx';
 import { formatValue } from '../../format.js';
 import PrintFrame from '../../components/PrintFrame.jsx';
+import ListSummary from '../../components/ListSummary.jsx';
 import { readFilters, describeFilter } from '../../api/listParams.js';
 
 const PRINT_LIMIT = 2000;
+
+// ui.summary: what the rows the filters select add up to.
+const SUMMARY = {
+  totals: [
+    { key: "total", labelKey: "orders.total", label: "Total", kind: "decimal" },
+  ],
+  by: [
+  ],
+  balance: false,
+  opening: false,
+};
 
 const COLUMNS = [
   { key: "receipt_no", labelKey: "orders.receipt_no", label: "Receipt No", kind: "sequence", numeric: false },
@@ -71,6 +83,14 @@ export default function OrdersListPrint() {
   const rows = data?.data ?? [];
   const total = data?.total ?? 0;
 
+  // The sheet ends with what it adds up to, over the same filters.
+  const summaryParams = new URLSearchParams(searchParams);
+  for (const k of ['page', 'per_page', 'sort', 'dir', 'columns']) summaryParams.delete(k);
+  const { data: summary, isLoading: summaryLoading } = useQuery({
+    queryKey: ["orders", 'summary', summaryParams.toString()],
+    queryFn: () => apiGet(`/orders/summary?${summaryParams.toString()}`),
+  });
+
   // What was filtered, in words. A printed subset that does not say what
   // it excluded is worse than useless - someone will read it as the whole
   // table.
@@ -89,7 +109,7 @@ export default function OrdersListPrint() {
     <PrintFrame
       title={t("orders", "Orders")}
       subtitle={subtitle}
-      ready={!isLoading}
+      ready={!isLoading && !summaryLoading}
       meta={
         <Text size="xs" c="dimmed" mb="sm">
           {total.toLocaleString()} {total === 1 ? 'record' : 'records'}
@@ -119,6 +139,7 @@ export default function OrdersListPrint() {
           ))}
         </Table.Tbody>
       </Table>
+      <ListSummary spec={SUMMARY} data={summary} print />
     </PrintFrame>
   );
 }

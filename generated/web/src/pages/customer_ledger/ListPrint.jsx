@@ -14,9 +14,24 @@ import { apiGet } from '../../api/client.js';
 import { useT } from '../../i18n.jsx';
 import { formatValue } from '../../format.js';
 import PrintFrame from '../../components/PrintFrame.jsx';
+import ListSummary from '../../components/ListSummary.jsx';
 import { readFilters, describeFilter } from '../../api/listParams.js';
 
 const PRINT_LIMIT = 2000;
+
+// ui.summary: what the rows the filters select add up to.
+const SUMMARY = {
+  totals: [
+    { key: "debit", labelKey: "customer_ledger.debit", label: "Debit", kind: "decimal" },
+    { key: "credit", labelKey: "customer_ledger.credit", label: "Credit", kind: "decimal" },
+    { key: "net_amount", labelKey: "customer_ledger.net_amount", label: "Net Amount", kind: "decimal" },
+  ],
+  by: [
+    { key: "doc_type", labelKey: "customer_ledger.doc_type", label: "Doc Type", kind: "enum" },
+  ],
+  balance: true,
+  opening: true,
+};
 
 const COLUMNS = [
   { key: "entry_date", labelKey: "customer_ledger.entry_date", label: "Entry Date", kind: "date", numeric: false },
@@ -65,6 +80,14 @@ export default function CustomerLedgerListPrint() {
   const rows = data?.data ?? [];
   const total = data?.total ?? 0;
 
+  // The sheet ends with what it adds up to, over the same filters.
+  const summaryParams = new URLSearchParams(searchParams);
+  for (const k of ['page', 'per_page', 'sort', 'dir', 'columns']) summaryParams.delete(k);
+  const { data: summary, isLoading: summaryLoading } = useQuery({
+    queryKey: ["customer_ledger", 'summary', summaryParams.toString()],
+    queryFn: () => apiGet(`/customer_ledger/summary?${summaryParams.toString()}`),
+  });
+
   // What was filtered, in words. A printed subset that does not say what
   // it excluded is worse than useless - someone will read it as the whole
   // table.
@@ -83,7 +106,7 @@ export default function CustomerLedgerListPrint() {
     <PrintFrame
       title={t("customer_ledger", "Customer Ledger")}
       subtitle={subtitle}
-      ready={!isLoading}
+      ready={!isLoading && !summaryLoading}
       meta={
         <Text size="xs" c="dimmed" mb="sm">
           {total.toLocaleString()} {total === 1 ? 'record' : 'records'}
@@ -113,6 +136,7 @@ export default function CustomerLedgerListPrint() {
           ))}
         </Table.Tbody>
       </Table>
+      <ListSummary spec={SUMMARY} data={summary} print />
     </PrintFrame>
   );
 }

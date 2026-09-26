@@ -106,7 +106,7 @@ function printValue(t, value, col) {
   return formatValue(value, col.kind);
 }
 
-export default function OrdersPrintReceipt() {
+export default function OrdersPrintReceipt({ embedded = false, onReady } = {}) {
   const t = useT();
   const { id } = useParams();
   const settings = useSettings();
@@ -140,7 +140,10 @@ export default function OrdersPrintReceipt() {
   const visible = (index, list) => list.filter((f) => !(layout.fields?.[index] ?? []).includes(f.key));
   const paper = PAPERS[layout.paper] ?? PAPERS[DEFAULT_PAPER];
   const landscape = (layout.orientation ?? DEFAULT_ORIENTATION) === 'landscape';
-  const pageCss = `@page { size: ${paper.size}${landscape ? ' landscape' : ''}; margin: 10mm; }`;
+  // Printed with other sheets, this one keeps its own paper through a
+  // named page.
+  const pageName = `sheet_${VIEW_KEY.replace(/\W/g, '_')}`;
+  const pageCss = `@page${embedded ? ` ${pageName}` : ''} { size: ${paper.size}${landscape ? ' landscape' : ''}; margin: 10mm; }`;
   const copies = layout.copies?.length
     ? layout.copies.map((label) => COPIES.find((c) => c.label === label) ?? { key: label, label })
     : COPIES;
@@ -152,6 +155,11 @@ export default function OrdersPrintReceipt() {
   // wait.
   useEffect(() => {
     if (isLoading || preview) return;
+    // One of several sheets printed together: the set opens the dialog.
+    if (embedded) {
+      onReady?.();
+      return;
+    }
     const timer = setTimeout(() => window.print(), 400);
     return () => clearTimeout(timer);
   }, [isLoading, preview]);
@@ -299,7 +307,7 @@ export default function OrdersPrintReceipt() {
   );
 
   return (
-    <>
+    <div style={embedded ? { page: pageName } : undefined}>
       <style>{pageCss}</style>
       {copies.length === 0
         ? sheet(null)
@@ -308,6 +316,6 @@ export default function OrdersPrintReceipt() {
               {sheet(copy)}
             </Box>
           ))}
-    </>
+    </div>
   );
 }

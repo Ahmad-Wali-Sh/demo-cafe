@@ -28,7 +28,7 @@ import DateField from '../../components/DateField.jsx';
 import DateTimeField from '../../components/DateTimeField.jsx';
 import LookupSelect from '../../components/LookupSelect.jsx';
 import { notifications } from '@mantine/notifications';
-import { IconAlertTriangle, IconArrowBackUp, IconCashBanknote, IconDeviceFloppy, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowBackUp, IconCashBanknote, IconDeviceFloppy, IconPlus, IconPrinter, IconTrash, IconX } from '@tabler/icons-react';
 import { apiDelete, apiGet, apiPost, apiPut } from '../../api/client.js';
 import { formatValue } from '../../format.js';
 import { styleTokens } from '../../theme.js';
@@ -165,7 +165,8 @@ function CustomerPaymentsFormInner({ initial, record, isNew, id, navigate, query
   // empties itself for the next record instead of going back to the list.
   const andNew = useRef(false);
 
-  async function handleSubmit(values) {
+  async function handleSubmit(submitted) {
+    const values = submitted;
     const startNext = andNew.current;
     andNew.current = false;
     setSaving(true);
@@ -367,6 +368,17 @@ function CustomerPaymentsFormInner({ initial, record, isNew, id, navigate, query
               >
                 {t('ui.cancel', 'Cancel')}
               </Button>
+              {!isNew && !embedded && (
+                <Button
+                  component="a"
+                  href={`/customer_payments/${id}/print`}
+                  target="_blank"
+                  variant="default"
+                  leftSection={<IconPrinter size={16} />}
+                >
+                  {t('ui.print', 'Print')}
+                </Button>
+              )}
               {form.isDirty() && (
                 <Text size="sm" c="dimmed">
                   {t('ui.unsaved_changes', 'Unsaved changes')}
@@ -418,14 +430,36 @@ function CustomerPaymentsFormInner({ initial, record, isNew, id, navigate, query
 
 const OPTION_LIMIT = 200;
 
-function RelationSelect({ table, labelKey, label, required, value, error, onChange, defaultFlag, fillDefault }) {
+function RelationSelect({ table, labelKey, label, required, value, error, onChange, defaultFlag, fillDefault, only = '', info }) {
   const t = useT();
   const { user } = useAuth();
+  // `only` narrows the picker to the rows a relation's only: selects -
+  // the delivery workers among the employees - through the target's own
+  // declared filters; the unnarrowed list keeps its cache key.
   const { data, isLoading } = useQuery({
-    queryKey: [table, 'options'],
-    queryFn: () => apiGet(`/${table}?per_page=${OPTION_LIMIT}`),
+    queryKey: only ? [table, 'options', only] : [table, 'options'],
+    queryFn: () => apiGet(`/${table}?per_page=${OPTION_LIMIT}${only}`),
   });
   const rows = data?.data ?? [];
+  // What the picked row says about itself under the picker: a customer's
+  // balance, the moment the customer is chosen.
+  const picked = info && value != null ? rows.find((r) => String(r.id) === String(value)) : null;
+  const infoLine = picked
+    ? info
+        .map((c) => `${t(c.labelKey, c.label)}: ${formatValue(picked[c.key], c.kind)}`)
+        .join(' · ')
+    : null;
+  const withInfo = (node) =>
+    infoLine ? (
+      <Stack gap={2} style={{ alignSelf: 'start' }}>
+        {node}
+        <Text size="xs" c="dimmed" className="pick-info">
+          {infoLine}
+        </Text>
+      </Stack>
+    ) : (
+      node
+    );
   // A new record starts from the table's default row - the usual cash
   // box, the walk-in customer - once, and only into an empty picker.
   const defaulted = useRef(false);
@@ -448,7 +482,7 @@ function RelationSelect({ table, labelKey, label, required, value, error, onChan
   // exist yet is the commonest reason a form gets abandoned.
   const manageable = canManage(table, user?.permissions);
 
-  return (
+  return withInfo(
     <Group gap={4} align="flex-end" wrap="nowrap" style={{ alignSelf: 'start' }}>
       <LookupSelect
         label={label}

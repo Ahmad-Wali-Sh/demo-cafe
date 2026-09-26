@@ -117,6 +117,7 @@ import SuppliersList from './pages/suppliers/List.jsx';
 import SuppliersDetail from './pages/suppliers/Detail.jsx';
 import SuppliersForm from './pages/suppliers/Form.jsx';
 import SuppliersListPrint from './pages/suppliers/ListPrint.jsx';
+import PrintSet from './components/PrintSet.jsx';
 
 // The nav, compiled from the schema.
 //
@@ -941,6 +942,14 @@ export default function App() {
         element={
           <ProtectedRoute>
             <OrdersPrintReceipt />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/orders/:id/print-set"
+        element={
+          <ProtectedRoute>
+            <PrintSet sheets={{ kitchen: OrdersPrintKitchen, receipt: OrdersPrintReceipt, }} />
           </ProtectedRoute>
         }
       />

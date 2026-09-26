@@ -1,5 +1,5 @@
 {
-  "generator": "v2.10.1",
+  "generator": "v2.12.0",
   "files": [
     ".gitignore",
     "api/.env.example",
@@ -80,10 +80,12 @@
     "web/src/components/FilterBar.jsx",
     "web/src/components/Guide.jsx",
     "web/src/components/JalaliDateInput.jsx",
+    "web/src/components/ListSummary.jsx",
     "web/src/components/LookupSelect.jsx",
     "web/src/components/NotificationBell.jsx",
     "web/src/components/PageHeader.jsx",
     "web/src/components/PrintFrame.jsx",
+    "web/src/components/PrintSet.jsx",
     "web/src/components/ReportChart.jsx",
     "web/src/components/StatusSteps.jsx",
     "web/src/components/TransitionBar.jsx",
