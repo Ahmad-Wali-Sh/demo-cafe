@@ -42,6 +42,12 @@ function digits() {
   return jalaliOn() ? 'persian' : 'native';
 }
 
+// inputDigits is the digits a Jalali date input types and shows: the
+// reader's choice, like every other figure on the page.
+export function inputDigits() {
+  return digits() === 'latin' ? 'latin' : 'persian';
+}
+
 // The three date shapes, as a closed set. `iso` exists because a value
 // that is about to be compared with what is in the database should be
 // written the way the database writes it.
@@ -63,10 +69,12 @@ function dateTimeOptions() {
 // native digits. Intl takes it as a locale extension, which is the one
 // place in the platform where "write this in Persian numerals" is a
 // supported request rather than a string substitution.
+//
+// It always names the numbering system, Latin included: a Dari or Pashto
+// locale writes Persian digits by default, so leaving it out drew ۱۲۳ for
+// a reader who chose 123.
 function numberLocale() {
-  const base = gregorianLocale();
-  if (digits() !== 'latin' && base) return `${base}-nu-arabext`;
-  return base;
+  return gregorianLocale();
 }
 
 // gregorianLocale is the locale with the Gregorian calendar pinned.
@@ -77,8 +85,8 @@ function numberLocale() {
 // neighbouring country's words. Every Gregorian date this file writes
 // goes through here; Jalali dates never reach Intl at all (jalali.js).
 function gregorianLocale() {
-  const base = locale();
-  return base ? `${base}-u-ca-gregory` : 'en-u-ca-gregory';
+  const base = locale() || 'en';
+  return `${base}-u-ca-gregory-nu-${digits() === 'latin' ? 'latn' : 'arabext'}`;
 }
 
 // The locale every format below renders in.

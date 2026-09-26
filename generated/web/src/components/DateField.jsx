@@ -21,7 +21,7 @@ import { useState } from 'react';
 import { ActionIcon, Group, Input, Tooltip } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import JalaliDateInput from './JalaliDateInput.jsx';
-import { parseStored, toISODate } from '../format.js';
+import { inputDigits, parseStored, toISODate } from '../format.js';
 import { usePrefs } from '../prefs.js';
 import { useT } from '../i18n.jsx';
 
@@ -63,7 +63,7 @@ export default function DateField({ value, onChange, label, required, ...props }
               {...props}
               value={value}
               onChange={onChange}
-              digits="persian"
+              digits={inputDigits()}
             />
           ) : (
             <DateInput
