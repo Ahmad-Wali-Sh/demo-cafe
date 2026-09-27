@@ -24,13 +24,19 @@
 //      the highlighted row and goes no further - it does NOT reach the
 //      grid behind, which would add a line at the same moment.
 //
+//   4. The list shows only what was typed for. Entering the field shows
+//      nothing - not the first two hundred rows of a table nobody is
+//      going to scroll - and the first letter shows the matches. The
+//      text of the picked row, which the field shows when it is entered,
+//      is not a search either: it would match only itself.
+//
 // Rule 3 is why onKeyDown is intercepted here rather than passed
 // through. Mantine runs a target's own onKeyDown BEFORE its combobox
 // handling, so a grid that listened for Enter directly on the Select
 // would act on it first and add a row while the operator was still
 // choosing the product for this one.
-import { useCallback, useRef } from 'react';
-import { Select } from '@mantine/core';
+import { useCallback, useRef, useState } from 'react';
+import { Select, defaultOptionsFilter } from '@mantine/core';
 
 // Mantine's own default filter, reproduced because Tab has to resolve to
 // the same option the dropdown is highlighting. Two different notions of
@@ -55,22 +61,45 @@ function flatten(data) {
   return (data ?? []).flatMap((item) => (item && item.items ? item.items : [item]));
 }
 
-export default function LookupSelect({ data, value, onChange, onKeyDown, ...props }) {
+// Rule 4. Mantine hands the filter an empty search both when the field
+// is empty and when it shows the picked row's label, and a list that
+// filters to nothing, with no "No matches" line, is not drawn at all.
+function typedOnly({ options, search, limit }) {
+  if (String(search ?? '').trim() === '') return [];
+  return defaultOptionsFilter({ options, search, limit });
+}
+
+function typedSearch(search, selectedLabel) {
+  const s = String(search ?? '').trim();
+  return s !== '' && s !== String(selectedLabel ?? '').trim();
+}
+
+export default function LookupSelect({ data, value, onChange, onKeyDown, nothingFoundMessage, ...props }) {
   const options = data ?? [];
+  const selectedLabel = value != null ? flatten(options).find((o) => o.value === value)?.label : undefined;
 
   // Both are refs rather than state: they are read inside a keydown
   // handler and never rendered, so putting them in state would re-render
   // the whole row on every keystroke for a value nothing draws.
   const searchRef = useRef('');
   const openRef = useRef(false);
+  // Whether the text in the box is a search somebody typed. This one is
+  // state, because it decides whether "No matches" can show - but it only
+  // changes when the box goes from untouched to typed-in and back, not
+  // on every keystroke.
+  const [typed, setTyped] = useState(false);
 
   // Mantine calls onSearchChange even when searchValue is uncontrolled,
   // which is what lets this watch the search without owning it - and
   // owning it would mean reimplementing the half-dozen places Mantine
   // resets the text to the selected option's label.
-  const handleSearchChange = useCallback((next) => {
-    searchRef.current = next;
-  }, []);
+  const handleSearchChange = useCallback(
+    (next) => {
+      searchRef.current = next;
+      setTyped(typedSearch(next, selectedLabel));
+    },
+    [selectedLabel]
+  );
 
   const handleKeyDown = useCallback(
     (event) => {
@@ -83,14 +112,13 @@ export default function LookupSelect({ data, value, onChange, onKeyDown, ...prop
         // leaves the combobox with no active row, so Mantine does
         // nothing with the Enter either - and swallowing it here as well
         // would make Enter a dead key at exactly the moment somebody has
-        // typed something the list does not contain. An empty search is
-        // not that case: the current value is highlighted, and Enter
-        // re-picks it and closes.
-        const search = String(searchRef.current ?? '').trim();
-        if (search === '' || firstMatch(options, search)) return;
+        // typed something the list does not contain. Nothing typed is the
+        // same case: no list is showing (rule 4), so Enter is the field's.
+        const search = searchRef.current;
+        if (typedSearch(search, selectedLabel) && firstMatch(options, search)) return;
       }
 
-      if (event.key === 'Tab' && !event.shiftKey && openRef.current) {
+      if (event.key === 'Tab' && !event.shiftKey && openRef.current && typedSearch(searchRef.current, selectedLabel)) {
         const match = firstMatch(options, searchRef.current);
         // Only when something was actually typed. Tabbing straight
         // through a field nobody touched must not silently pick whatever
@@ -103,7 +131,7 @@ export default function LookupSelect({ data, value, onChange, onKeyDown, ...prop
 
       onKeyDown?.(event);
     },
-    [options, value, onChange, onKeyDown]
+    [options, value, selectedLabel, onChange, onKeyDown]
   );
 
   return (
@@ -113,6 +141,8 @@ export default function LookupSelect({ data, value, onChange, onKeyDown, ...prop
       value={value}
       onChange={onChange}
       searchable
+      filter={typedOnly}
+      nothingFoundMessage={typed ? nothingFoundMessage : undefined}
       // The rule that makes Enter and Tab mean something: after every
       // keystroke the first remaining option is the active one.
       selectFirstOptionOnChange
