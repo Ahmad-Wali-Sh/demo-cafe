@@ -22,6 +22,9 @@ const KEY = 'prefs';
 // formatter that has no branch for it.
 export const DIGIT_STYLES = ['latin', 'native'];
 export const DATE_STYLES = ['short', 'long', 'iso'];
+// When a record picker shows its list: `typed` - only the matches of what
+// was typed; `open` - the whole list as soon as the field is entered.
+export const PICKER_LISTS = ['typed', 'open'];
 // The look: one of the whole themes theme.js carries, the schema's own
 // first. A stored style or accent from before looks is ignored rather
 // than migrated - a look moves every one of those at once.
@@ -42,6 +45,10 @@ const DEFAULTS = {
   // database.
   dateStyle: 'short',
   theme: "brand",
+  // Some readers pick from short lists by eye and want them on entering
+  // the field; others type a few letters and find a list of everything
+  // in the way. The schema's ui.pickers is where they start.
+  pickers: "typed",
   // Which calendar dates are WRITTEN in. Never which calendar they are
   // stored in - that is ISO Gregorian, always, and nothing here can
   // change it. The schema chose this starting value; the reader can
@@ -60,6 +67,7 @@ function read() {
       digitsChosen: parsed.digitsChosen === true,
       dateStyle: DATE_STYLES.includes(parsed.dateStyle) ? parsed.dateStyle : DEFAULTS.dateStyle,
       theme: THEMES.includes(parsed.theme) ? parsed.theme : DEFAULTS.theme,
+      pickers: PICKER_LISTS.includes(parsed.pickers) ? parsed.pickers : DEFAULTS.pickers,
       calendar: CALENDARS.includes(parsed.calendar) ? parsed.calendar : DEFAULTS.calendar,
     };
   } catch {

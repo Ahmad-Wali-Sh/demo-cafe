@@ -30,6 +30,11 @@
 //      text of the picked row, which the field shows when it is entered,
 //      is not a search either: it would match only itself.
 //
+//      Unless the reader chose otherwise. Somebody who picks from a short
+//      list by eye wants it on clicking the field, so Preferences >
+//      Picker lists (`pickers: open`, the schema's ui.pickers being the
+//      starting value) turns rule 4 off and the picker is Mantine's own.
+//
 // Rule 3 is why onKeyDown is intercepted here rather than passed
 // through. Mantine runs a target's own onKeyDown BEFORE its combobox
 // handling, so a grid that listened for Enter directly on the Select
@@ -37,6 +42,7 @@
 // choosing the product for this one.
 import { useCallback, useRef, useState } from 'react';
 import { Select, defaultOptionsFilter } from '@mantine/core';
+import { usePrefs } from '../prefs.js';
 
 // Mantine's own default filter, reproduced because Tab has to resolve to
 // the same option the dropdown is highlighting. Two different notions of
@@ -76,6 +82,7 @@ function typedSearch(search, selectedLabel) {
 
 export default function LookupSelect({ data, value, onChange, onKeyDown, nothingFoundMessage, ...props }) {
   const options = data ?? [];
+  const typedOnlyMode = usePrefs().pickers !== 'open';
   const selectedLabel = value != null ? flatten(options).find((o) => o.value === value)?.label : undefined;
 
   // Both are refs rather than state: they are read inside a keydown
@@ -114,11 +121,15 @@ export default function LookupSelect({ data, value, onChange, onKeyDown, nothing
         // would make Enter a dead key at exactly the moment somebody has
         // typed something the list does not contain. Nothing typed is the
         // same case: no list is showing (rule 4), so Enter is the field's.
+        // With the list shown on entering, an empty search has the
+        // current value highlighted, and Enter re-picks it and closes.
         const search = searchRef.current;
-        if (typedSearch(search, selectedLabel) && firstMatch(options, search)) return;
+        if (typedOnlyMode) {
+          if (typedSearch(search, selectedLabel) && firstMatch(options, search)) return;
+        } else if (String(search ?? '').trim() === '' || firstMatch(options, search)) return;
       }
 
-      if (event.key === 'Tab' && !event.shiftKey && openRef.current && typedSearch(searchRef.current, selectedLabel)) {
+      if (event.key === 'Tab' && !event.shiftKey && openRef.current && (!typedOnlyMode || typedSearch(searchRef.current, selectedLabel))) {
         const match = firstMatch(options, searchRef.current);
         // Only when something was actually typed. Tabbing straight
         // through a field nobody touched must not silently pick whatever
@@ -131,7 +142,7 @@ export default function LookupSelect({ data, value, onChange, onKeyDown, nothing
 
       onKeyDown?.(event);
     },
-    [options, value, selectedLabel, onChange, onKeyDown]
+    [options, value, selectedLabel, typedOnlyMode, onChange, onKeyDown]
   );
 
   return (
@@ -141,8 +152,8 @@ export default function LookupSelect({ data, value, onChange, onKeyDown, nothing
       value={value}
       onChange={onChange}
       searchable
-      filter={typedOnly}
-      nothingFoundMessage={typed ? nothingFoundMessage : undefined}
+      filter={typedOnlyMode ? typedOnly : undefined}
+      nothingFoundMessage={typed || !typedOnlyMode ? nothingFoundMessage : undefined}
       // The rule that makes Enter and Tab mean something: after every
       // keystroke the first remaining option is the active one.
       selectFirstOptionOnChange

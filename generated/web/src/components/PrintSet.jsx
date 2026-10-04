@@ -20,12 +20,21 @@ export default function PrintSet({ sheets }) {
     return () => clearTimeout(timer);
   }, [all]);
 
-  return names.map((name, i) => {
-    const Sheet = sheets[name];
-    return (
-      <div key={name} style={{ breakAfter: i === names.length - 1 ? 'auto' : 'page' }}>
-        <Sheet embedded onReady={() => setReady((r) => (r[name] ? r : { ...r, [name]: true }))} />
-      </div>
-    );
-  });
+  // Each sheet sits on its own named page, and a box on a different page
+  // starts a new sheet of paper - even an empty one. Mantine's portals
+  // (the notifications container) follow #root on the default page, so
+  // without this every set ended in a blank sheet.
+  return (
+    <>
+      <style>{'@media print { body > :not(#root) { display: none !important; } }'}</style>
+      {names.map((name, i) => {
+        const Sheet = sheets[name];
+        return (
+          <div key={name} style={{ breakAfter: i === names.length - 1 ? 'auto' : 'page' }}>
+            <Sheet embedded onReady={() => setReady((r) => (r[name] ? r : { ...r, [name]: true }))} />
+          </div>
+        );
+      })}
+    </>
+  );
 }

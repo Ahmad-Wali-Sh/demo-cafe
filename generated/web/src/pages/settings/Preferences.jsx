@@ -18,7 +18,7 @@ import { formatDate, formatDateTime, formatDecimal } from '../../format.js';
 import { IconCheck } from '@tabler/icons-react';
 import { LOOKS, styleTokens } from '../../theme.js';
 import { LANGUAGES, useLanguage, useT } from '../../i18n.jsx';
-import { CALENDARS, DATE_STYLES, DIGIT_STYLES, setPref, usePrefs } from '../../prefs.js';
+import { CALENDARS, DATE_STYLES, DIGIT_STYLES, PICKER_LISTS, setPref, usePrefs } from '../../prefs.js';
 
 // The look is read once, when the application loads, because every page
 // is drawn from it - so a change reloads rather than half-applying. It
@@ -172,6 +172,20 @@ export default function Preferences() {
             </Stack>
           </Group>
         </Stack>
+      </Card>
+
+      <Card {...styleTokens.surface}>
+        <SectionHeading
+          title={t('ui.pickers', 'Picker lists')}
+          subtitle={t('ui.pickers_subtitle', 'Customer, product and every other field you pick a record in.')}
+        />
+        <Radio.Group value={prefs.pickers} onChange={(v) => setPref('pickers', v)}>
+          <Stack gap="xs" mt="xs">
+            {PICKER_LISTS.map((mode) => (
+              <Radio key={mode} value={mode} label={t(`ui.pickers_${mode}`, mode)} />
+            ))}
+          </Stack>
+        </Radio.Group>
       </Card>
     </Stack>
   );
